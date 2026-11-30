@@ -64,7 +64,7 @@ async function select(n){
  for(const e of n.neighbors){const outgoing=e.a===n,other=outgoing?e.b:e.a;
  const label=e.relation==='related'?'Relacionada':e.relation==='requires'?(outgoing?'Requiere':'Requerida por'):(outgoing?'Extiende':'Extendida por');
  el('links').append(button(label+' · '+other.title,()=>select(other)))}
- try{const r=await fetch('/card?id='+encodeURIComponent(n.id)+'&version='+n.version);if(!r.ok)throw Error();const card=await r.json();if(ticket===readSequence){el('procedure').textContent=card.procedure;el('meta').textContent+=' · '+(card.status==='draft'?'Borrador':card.needs_review?'Pendiente de verificación':'Verificada')}}
+ try{const r=await fetch('/card?id='+encodeURIComponent(n.id)+'&version='+n.version);if(!r.ok)throw Error();const card=await r.json();if(ticket===readSequence){el('procedure').textContent=card.procedure;el('meta').textContent+=' · '+({draft:'Borrador',needs_review:'Pendiente de verificación',verified:'Verificada'}[card.editorial_state] || 'Estado desconocido')}}
  catch{if(ticket===readSequence)el('procedure').textContent='No se pudo leer la tarjeta.'}
 }
 async function load(){el('reload').disabled=true;

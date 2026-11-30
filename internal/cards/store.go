@@ -98,6 +98,7 @@ func (s *Store) beginWrite(ctx context.Context) (tx *sql.Tx, err error) {
 }
 
 type Card struct {
+	State           string `json:"editorial_state"`
 	Status          string `json:"status"`
 	UpdatedAt       string `json:"updated_at,omitempty"`
 	VerifiedVersion int    `json:"verified_version"`
@@ -111,10 +112,6 @@ type Card struct {
 	Triggers        string `json:"triggers"`
 	Procedure       string `json:"procedure"`
 	Version         int    `json:"version"`
-}
-
-func (c *Card) updateReviewState() {
-	c.NeedsReview = c.Status == "published" && c.VerifiedVersion < c.Version
 }
 
 type SaveInput struct {
@@ -132,30 +129,8 @@ type SaveInput struct {
 
 func (s *Store) Save(ctx context.Context, in SaveInput) (Card, error) {
 	c := Card{ID: strings.TrimSpace(in.ID), Topic: strings.TrimSpace(in.Topic), Project: strings.TrimSpace(in.Project), Title: strings.TrimSpace(in.Title), Triggers: strings.TrimSpace(in.Triggers), Procedure: strings.TrimSpace(in.Procedure), Version: in.ExpectedVersion + 1, Status: in.Status}
-	switch in.Origin {
-	case "", "approved":
-	case "inferred":
-		if c.Status == "published" {
-			return Card{}, errors.New("inferred learning must start as draft")
-		}
-		c.Status = "draft"
-	case "local_correction":
-		if c.Project == "" {
-			return Card{}, errors.New("local correction requires project")
-		}
-		if in.ExpectedVersion == 0 {
-			if c.Status == "published" {
-				return Card{}, errors.New("local correction must start as draft")
-			}
-			if c.Status == "" {
-				c.Status = "draft"
-			}
-		}
-	default:
-		return Card{}, errors.New("unknown origin")
-	}
-	if c.Status != "" && c.Status != "draft" && c.Status != "published" {
-		return Card{}, errors.New("unknown status")
+	if err := applyEditorialPolicy(&c, in.Origin, in.ExpectedVersion == 0); err != nil {
+		return Card{}, err
 	}
 	if c.ID == "" || c.Topic == "" || c.Title == "" || c.Procedure == "" || in.ExpectedVersion < 0 {
 		return Card{}, errors.New("id, topic, title and procedure are required; expected_version must be nonnegative")
@@ -190,9 +165,6 @@ func (s *Store) Save(ctx context.Context, in SaveInput) (Card, error) {
 	}
 	c.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	if in.ExpectedVersion == 0 {
-		if c.Status == "" {
-			c.Status = "published"
-		}
 		_, err = tx.ExecContext(ctx, "INSERT INTO cards(id,topic,project,title,triggers,procedure,version,status,updated_at) VALUES (?,?,?,?,?,?,?,?,?)", c.ID, c.Topic, c.Project, c.Title, c.Triggers, c.Procedure, c.Version, c.Status, c.UpdatedAt)
 	} else {
 		var prior string
@@ -304,6 +276,7 @@ func (s *Store) Verify(ctx context.Context, in VerifyInput) (Card, error) {
 	if err != nil {
 		return c, err
 	}
-	c.VerifiedVersion, c.LastVerifiedAt, c.Evidence, c.NeedsReview = in.Version, stamp, evidence, false
+	c.VerifiedVersion, c.LastVerifiedAt, c.Evidence = in.Version, stamp, evidence
+	c.updateReviewState()
 	return c, tx.Commit()
 }
