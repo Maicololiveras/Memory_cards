@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/Maicololiveras/Memory_cards/internal/cards"
+	"github.com/Maicololiveras/Memory_cards/internal/panel"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -40,7 +41,7 @@ func run() error {
 	path := flag.String("db", os.Getenv("MEMORY_CARDS_DB"), "SQLite database path")
 	flag.Parse()
 	if flag.NArg() != 1 {
-		return errors.New("usage: memory-cards [-db PATH] {mcp|save|get|resolve|backup}")
+		return errors.New("usage: memory-cards [-db PATH] {mcp|save|get|resolve|backup|link|panel}")
 	}
 	if *path == "" {
 		dir, err := os.UserConfigDir()
@@ -56,6 +57,10 @@ func run() error {
 	}
 	defer s.DB.Close()
 	switch flag.Arg(0) {
+	case "panel":
+		return panel.Serve(s)
+	case "link":
+		return command(ctx, s.Link)
 	case "backup":
 		return command(ctx, s.Backup)
 	case "save":
@@ -66,6 +71,7 @@ func run() error {
 		return command(ctx, s.Resolve)
 	case "mcp":
 		server := mcp.NewServer(&mcp.Implementation{Name: "memory-cards", Version: "0.1.0"}, nil)
+		register(server, "memory_link_cards", "Connect two card IDs using related, requires or extends.", s.Link)
 		register(server, "memory_upsert_card", "Save an explicitly approved procedure. Use expected_version 0 to create or the current version to edit. Empty project means personal scope.", s.Save)
 		register(server, "memory_get_card", "Open a known card by ID, optionally at an exact version.", s.Get)
 		register(server, "memory_resolve", "Find procedures for an intent and project. Budget limits the serialized card in UTF-8 bytes (default 4000). Multiple matches return candidates.", s.Resolve)

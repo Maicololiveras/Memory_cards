@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory Cards · Mapa de tarjetas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081520;color:#ecebe2;font:15px/1.5 system-ui}header,main,nav{display:flex}header{align-items:center;flex-wrap:wrap;gap:16px;padding:14px 22px;border-bottom:1px solid #334450}h1,h2{font-family:Georgia,serif;margin:0}h1{font-size:24px}h2{font-size:21px}header span,small{color:#adbfca}header button{margin-left:auto}main{height:calc(100dvh - 68px)}section{position:relative;min-width:0;flex:1;background:radial-gradient(ellipse at center,#102832,#07121c 75%)}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}aside{width:310px;overflow:auto;padding:20px;border-left:1px solid #334450}input,button{font:inherit;color:inherit;background:#142a35;border:1px solid #395562;border-radius:6px;padding:6px 10px}button{cursor:pointer}button:hover,button:focus-visible{border-color:#67dbce}input{width:100%;margin:6px 0}nav{position:absolute;left:14px;bottom:14px;gap:5px}#list{display:grid;gap:5px;max-height:28vh;overflow:auto}#list button,#links button{text-align:left}#detail{border-top:1px solid #334450;margin-top:18px;padding-top:16px}#procedure{white-space:pre-wrap;overflow-wrap:anywhere}#links{display:grid;gap:4px}#empty{position:absolute;top:40%;width:100%;text-align:center;pointer-events:none}button[aria-current=true]{border-color:#f3b56d}small{display:block}
+@media(max-width:680px){main{display:block;height:auto}section{height:55dvh}aside{width:auto;border:0}header{gap:8px}}
+</style>
+<header><h1>Memory Cards</h1><span id="status" role="status">Cargando mapa…</span><button id="reload">Actualizar</button></header>
+<main><section><canvas aria-label="Mapa de conexiones. También puedes explorar las tarjetas desde la lista."></canvas><p id="empty"></p><nav aria-label="Vista"><button id="minus" aria-label="Alejar">−</button><button id="plus" aria-label="Acercar">+</button><button id="fit">Encuadrar</button></nav></section>
+<aside><label for="query">Buscar tarjeta</label><input id="query" type="search" placeholder="Título, tema o proyecto"><div id="list"></div><div id="detail" aria-live="polite"><h2 id="title">Selecciona una tarjeta</h2><small id="meta"></small><p id="procedure"></p><div id="links"></div></div></aside></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const colors=['#61d9c7','#f2ad68','#bba1ed','#82bdf0','#c8d97d','#e68aab'];
+let nodes=[],edges=[],byID=new Map(),selected=null,zoom=1,dx=0,dy=0,drag=null,readSequence=0;
+function button(text,action){const b=document.createElement('button');b.textContent=text;b.onclick=action;return b}
+function layout(data){
+ nodes=data.nodes.map(n=>({...n,neighbors:[]}));byID=new Map(nodes.map(n=>[n.id,n]));
+ edges=data.links.map(l=>({...l,a:byID.get(l.source),b:byID.get(l.target)}));
+ for(const e of edges){e.a.neighbors.push(e);e.b.neighbors.push(e)}
+ const groups=new Map();
+ for(const n of nodes){const key=n.topic.split('/')[0];if(!groups.has(key))groups.set(key,groups.size);n.color=colors[groups.get(key)%colors.length];n.r=4+Math.min(9,Math.sqrt(n.neighbors.length)*1.8)}
+ // Place each connected component around its most connected card. Distances along stored links define the rings.
+ const seen=new Set(),components=[];
+ for(const root of [...nodes].sort((a,b)=>b.neighbors.length-a.neighbors.length)){
+  if(seen.has(root))continue;
+  let layer=[root],depth=0,radius=0;seen.add(root);const component=[];
+  while(layer.length){
+   if(depth)radius=Math.max(radius+58,layer.length*16/(2*Math.PI));
+   const next=[];
+   layer.forEach((n,i)=>{const angle=i*2*Math.PI/layer.length+depth*0.55;
+    n.x=radius*Math.cos(angle);n.y=radius*Math.sin(angle);component.push(n);
+    for(const e of n.neighbors){const other=e.a===n?e.b:e.a;if(!seen.has(other)){seen.add(other);next.push(other)}}
+   });layer=next;depth++;
+  }
+  components.push({nodes:component,r:radius+32});
+ }
+ const rowWidth=Math.max(1,Math.sqrt(components.reduce((sum,c)=>sum+(2*c.r)**2,0))*1.4);
+ let x=0,y=0,rowHeight=0;
+ for(const c of components){if(x && x+2*c.r>rowWidth){x=0;y+=rowHeight;rowHeight=0}
+  for(const n of c.nodes){n.x+=x+c.r;n.y+=y+c.r}x+=2*c.r;rowHeight=Math.max(rowHeight,2*c.r)}
+}
+function fit(){
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+ for(const n of nodes){left=Math.min(left,n.x);right=Math.max(right,n.x);top=Math.min(top,n.y);bottom=Math.max(bottom,n.y)}
+ if(nodes.length){zoom=Math.min(2,canvas.clientWidth/(right-left+60),canvas.clientHeight/(bottom-top+60));dx=canvas.clientWidth/2-(right+left)*zoom/2;dy=canvas.clientHeight/2-(top+bottom)*zoom/2}
+ draw();
+}
+function draw(){
+ const scale=devicePixelRatio||1;ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);
+ ctx.translate(dx,dy);ctx.scale(zoom,zoom);
+ for(const e of edges){const active=e.a.id===selected||e.b.id===selected;ctx.strokeStyle=active?'#f6bd79':'#42616d';ctx.lineWidth=(active?2:0.8)/zoom;ctx.beginPath();ctx.moveTo(e.a.x,e.a.y);ctx.lineTo(e.b.x,e.b.y);ctx.stroke()}
+ for(const n of nodes){ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,n.r,0,2*Math.PI);ctx.fill();
+ if(n.id===selected){ctx.strokeStyle='#fff';ctx.lineWidth=2/zoom;ctx.stroke();ctx.fillStyle='#fff';ctx.font=(13/zoom)+'px system-ui';ctx.fillText(n.title,n.x+n.r+5,n.y-8)}}
+}
+function list(){const q=el('query').value.toLocaleLowerCase();el('list').replaceChildren();
+ for(const n of nodes.filter(n=>(n.title+' '+n.topic+' '+n.project+' '+n.id).toLocaleLowerCase().includes(q))){
+ const b=button(n.title,()=>select(n));b.setAttribute('aria-current',n.id===selected);el('list').append(b)}
+}
+async function select(n){
+ selected=n.id;const ticket=++readSequence;draw();list();
+ el('title').textContent=n.title;el('meta').textContent=[n.topic,n.project||'Personal','v'+n.version].join(' · ');
+ el('procedure').textContent='Cargando…';el('links').replaceChildren();
+ for(const e of n.neighbors){const outgoing=e.a===n,other=outgoing?e.b:e.a;
+ const label=e.relation==='related'?'Relacionada':e.relation==='requires'?(outgoing?'Requiere':'Requerida por'):(outgoing?'Extiende':'Extendida por');
+ el('links').append(button(label+' · '+other.title,()=>select(other)))}
+ try{const r=await fetch('/card?id='+encodeURIComponent(n.id)+'&version='+n.version);if(!r.ok)throw Error();const card=await r.json();if(ticket===readSequence)el('procedure').textContent=card.procedure}
+ catch{if(ticket===readSequence)el('procedure').textContent='No se pudo leer la tarjeta.'}
+}
+async function load(){el('reload').disabled=true;
+ try{const r=await fetch('/graph');if(!r.ok)throw Error();layout(await r.json());el('status').textContent=nodes.length+' tarjetas · '+edges.length+' conexiones';
+ el('empty').textContent=nodes.length?'':'El banco aún no contiene tarjetas.';fit();list();if(byID.has(selected))await select(byID.get(selected))}
+ catch{el('status').textContent='No se pudo leer el banco.'}finally{el('reload').disabled=false}}
+function magnify(f,x=canvas.clientWidth/2,y=canvas.clientHeight/2){const next=Math.max(0.01,Math.min(15,zoom*f));dx=x-(x-dx)*next/zoom;dy=y-(y-dy)*next/zoom;zoom=next;draw()}
+canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*0.001),e.offsetX,e.offsetY)};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,dx,dy}};
+canvas.onpointermove=e=>{if(drag){dx=drag.dx+e.clientX-drag.x;dy=drag.dy+e.clientY-drag.y;draw()}};
+canvas.onpointerup=e=>{if(drag && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5){
+ let best=null,distance=Infinity;for(const n of nodes){const d=Math.hypot(e.offsetX-(n.x*zoom+dx),e.offsetY-(n.y*zoom+dy));if(d<=Math.max(9,n.r*zoom)&&d<distance){best=n;distance=d}}if(best)select(best)}drag=null};
+canvas.onpointercancel=()=>{drag=null};el('query').oninput=list;el('plus').onclick=()=>magnify(1.35);el('minus').onclick=()=>magnify(1/1.35);el('fit').onclick=fit;el('reload').onclick=load;
+new ResizeObserver(()=>{canvas.width=canvas.clientWidth*devicePixelRatio;canvas.height=canvas.clientHeight*devicePixelRatio;fit()}).observe(canvas);
+load();
+</script></html>

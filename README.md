@@ -1,3 +1,5 @@
+![Memory Cards. Un cerebro envía tarjetas de conocimiento a varios agentes conectados.](assets/memory-cards.webp)
+
 # Memory Cards
 
 Memoria procedimental local para agentes y herramientas de desarrollo. Guarda procedimientos por tema, recupera una versión específica y resuelve consultas en lenguaje natural con SQLite FTS5. Un solo ejecutable expone el mismo núcleo mediante **MCP por stdio** y **CLI con JSON**.
@@ -40,6 +42,20 @@ Get-Content -Raw -Encoding UTF8 card.json | .\bin\memory-cards.exe save
 ```
 
 Elige una base compartida entre clientes con `MEMORY_CARDS_DB` o con `-db RUTA` antes del subcomando. Por defecto se usa `memory-cards/cards.db` dentro del directorio de configuración del usuario. Para abrir un respaldo, usa `-db` con la ruta de la copia.
+
+## Explorar el banco de tarjetas
+
+Ejecuta `memory-cards panel` y abre la dirección local que imprime. Para elegir el banco utiliza `memory-cards -db RUTA panel`. El visor dibuja en memoria las tarjetas y las relaciones almacenadas en SQLite. La interfaz está integrada en el ejecutable y funciona sin conexión. Un banco vacío muestra el estado vacío.
+
+Cada punto representa una tarjeta. El color identifica la familia del tema (antes de la primera barra) y el tamaño refleja cuántas relaciones tiene. Usa la rueda para acercarte, arrastra para recorrer la red y selecciona una tarjeta para leer su procedimiento y navegar a sus vecinas. El buscador también permite seleccionar por teclado. Pulsa **Actualizar** para ver escrituras de otros agentes.
+
+Para conectar dos tarjetas existentes, envía este JSON por stdin a `memory-cards link` o como argumentos de la herramienta MCP `memory_link_cards`:
+
+```json
+{"source":"diagnosticar-comando","target":"seguir-binding","relation":"requires"}
+```
+
+La flecha conceptual va del origen al destino para `requires` y `extends`. El panel lateral distingue ambos sentidos. `related` expresa una asociación simétrica. Los enlaces describen el mapa actual del banco y todavía no expanden las dependencias en `memory_resolve`.
 
 ## Conectar un agente
 

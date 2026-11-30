@@ -61,7 +61,7 @@ class Clients(unittest.TestCase):
                 send(dict(jsonrpc="2.0", method="notifications/initialized"))
                 tools = call(2, "tools/list", {})["tools"]
                 self.assertEqual({t["name"] for t in tools},
-                                 {"memory_upsert_card", "memory_get_card", "memory_resolve"})
+                                 {"memory_upsert_card", "memory_get_card", "memory_resolve", "memory_link_cards"})
                 saved = call(3, "tools/call", dict(name="memory_upsert_card", arguments=dict(
                     id="test", topic="test", project="", title="Test", procedure="Verify",
                     triggers="verify", expected_version=0)))

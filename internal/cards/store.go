@@ -47,7 +47,13 @@ func Open(ctx context.Context, path string) (*Store, error) {
 			switch v {
 			case 0:
 				_, err = tx.ExecContext(ctx, schema)
+				if err != nil {
+					break
+				}
+				fallthrough
 			case 1:
+				_, err = tx.ExecContext(ctx, graphSchema)
+			case 2:
 			default:
 				err = fmt.Errorf("unsupported schema version %d", v)
 			}
