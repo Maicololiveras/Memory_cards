@@ -35,7 +35,7 @@ var words = regexp.MustCompile(`(--)?[\pL\pN_]+([.-][\pL\pN_]+)*`)
 var stop = strings.Fields("el la los las de del en y o un una para por con al es se me que qué como cómo no está esta the a of in to and")
 
 const minScore = 0.000001
-const minMargin = 0.20
+const minMargin = 0.55
 const maxDepth = 8
 
 func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error) {
@@ -175,6 +175,11 @@ func expand(ctx context.Context, tx *sql.Tx, project, root string, remaining int
 				continue
 			}
 			visited[l.Target] = true
+			if cur.depth >= maxDepth {
+				out.Missing = append(out.Missing, l.Target)
+				out.Status = "incomplete"
+				continue
+			}
 			dep, err := currentCard(ctx, tx, l.Target)
 			if err != nil {
 				return err
@@ -183,12 +188,11 @@ func expand(ctx context.Context, tx *sql.Tx, project, root string, remaining int
 			if err != nil {
 				return err
 			}
-			if cur.depth >= maxDepth || dep.Status != "published" || (dep.Project != "" && dep.Project != project) {
+			if dep.Status != "published" || (dep.Project != "" && dep.Project != project) {
 				out.Missing = append(out.Missing, l.Target)
 				out.Status = "incomplete"
 				continue
 			}
-			queue = append(queue, step{dep.ID, cur.depth + 1})
 			if len(body) > remaining {
 				out.Missing = append(out.Missing, l.Target)
 				out.Status = "incomplete"
@@ -196,6 +200,7 @@ func expand(ctx context.Context, tx *sql.Tx, project, root string, remaining int
 			}
 			remaining -= len(body)
 			out.Dependencies = append(out.Dependencies, dep)
+			queue = append(queue, step{dep.ID, cur.depth + 1})
 		}
 	}
 	for id := range related {

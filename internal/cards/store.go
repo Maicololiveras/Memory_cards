@@ -37,7 +37,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
-	u := url.URL{Scheme: "file", Path: p, RawQuery: "_pragma=busy_timeout(100)&_pragma=synchronous(NORMAL)&_pragma=mmap_size(0)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"}
+	u := url.URL{Scheme: "file", Path: p, RawQuery: "_pragma=busy_timeout(500)&_pragma=synchronous(NORMAL)&_pragma=mmap_size(0)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
@@ -112,6 +112,11 @@ type Card struct {
 	Procedure       string `json:"procedure"`
 	Version         int    `json:"version"`
 }
+
+func (c *Card) updateReviewState() {
+	c.NeedsReview = c.Status == "published" && c.VerifiedVersion < c.Version
+}
+
 type SaveInput struct {
 	Status          string `json:"status,omitempty"`
 	Origin          string `json:"origin,omitempty"`
@@ -137,6 +142,14 @@ func (s *Store) Save(ctx context.Context, in SaveInput) (Card, error) {
 	case "local_correction":
 		if c.Project == "" {
 			return Card{}, errors.New("local correction requires project")
+		}
+		if in.ExpectedVersion == 0 {
+			if c.Status == "published" {
+				return Card{}, errors.New("local correction must start as draft")
+			}
+			if c.Status == "" {
+				c.Status = "draft"
+			}
 		}
 	default:
 		return Card{}, errors.New("unknown origin")
@@ -164,8 +177,8 @@ func (s *Store) Save(ctx context.Context, in SaveInput) (Card, error) {
 			}
 			if old.Status == "" {
 				old.Status = "published"
-				old.NeedsReview = true
 			}
+			old.updateReviewState()
 			if old.ID == c.ID && old.Project == c.Project && old.Topic == c.Topic && old.Title == c.Title && old.Procedure == c.Procedure && old.Triggers == c.Triggers && old.Version == c.Version && (c.Status == "" || old.Status == c.Status) {
 				return old, nil
 			}
@@ -202,7 +215,7 @@ func (s *Store) Save(ctx context.Context, in SaveInput) (Card, error) {
 	if err != nil {
 		return Card{}, err
 	}
-	c.NeedsReview = c.Version > c.VerifiedVersion
+	c.updateReviewState()
 	snapshot, err := json.Marshal(c)
 	if err != nil {
 		return Card{}, err
@@ -244,7 +257,7 @@ func (s *Store) Get(ctx context.Context, in GetInput) (Card, error) {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return c, err
 	}
-	c.NeedsReview = c.Version > c.VerifiedVersion
+	c.updateReviewState()
 	return c, nil
 }
 
@@ -255,7 +268,7 @@ type queryRow interface {
 func currentCard(ctx context.Context, q queryRow, id string) (Card, error) {
 	var c Card
 	err := q.QueryRowContext(ctx, "SELECT id,topic,project,title,triggers,procedure,version,status,updated_at,last_verified_at,verified_version,evidence FROM cards WHERE id=?", id).Scan(&c.ID, &c.Topic, &c.Project, &c.Title, &c.Triggers, &c.Procedure, &c.Version, &c.Status, &c.UpdatedAt, &c.LastVerifiedAt, &c.VerifiedVersion, &c.Evidence)
-	c.NeedsReview = c.Version > c.VerifiedVersion
+	c.updateReviewState()
 	return c, err
 }
 

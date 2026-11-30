@@ -43,5 +43,5 @@ with tempfile.TemporaryDirectory() as temp:
             if task["required"]:
                 scores["omitted"] += task["required"] not in [c["id"] for c in out.get("dependencies", [])]
     print(json.dumps(scores))
-    if args.check and (scores["top1"] < 25 or scores["top3"] < 25 or scores["abstain"] < 3 or scores["ambiguous"] < 1 or scores["omitted"]):
+    if args.check and (scores["ranked_top1"] < 25 or scores["top1"] < 25 or scores["top3"] < 25 or scores["abstain"] < 3 or scores["ambiguous"] < 2 or scores["omitted"]):
         sys.exit("calibration regression")

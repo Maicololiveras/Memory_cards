@@ -10,14 +10,14 @@
 | Respuesta única entregada automáticamente y correcta | 7/25 | 25/25 |
 | Respuesta correcta entre los tres primeros | 25/25 | 25/25 |
 | Abstenciones correctas | 1/3 | 3/3 |
-| Ambigüedades reconocidas con ambos IDs esperados | 2/2 | 1/2 |
+| Ambigüedades reconocidas con ambos IDs esperados | 2/2 | 2/2 |
 | Requisitos esperados omitidos de la respuesta | 4/4 | 0/4 |
 
-Este corpus se usó durante el desarrollo. La generalización a tareas inéditas queda para una evaluación separada. El umbral filtra evidencia léxica débil y el margen usa (primero − segundo) / primero sobre puntuaciones positivas. La separación de términos técnicos conserva los guiones de --json y los puntos de v1.2. La calibración registra explícitamente los fallos de decisión incluso cuando el primer candidato está bien ordenado.
+Este corpus se usó durante el desarrollo. La generalización a tareas inéditas queda para una evaluación separada. El umbral filtra evidencia léxica débil y el margen usa (primero − segundo) / primero sobre puntuaciones positivas. La separación de términos técnicos conserva los guiones de --json y los puntos de v1.2. El margen se elevó al 55 %. «Corregir procedimiento o registrar evidencia» presentaba un margen del 51,4 %, mientras que «Necesito restaurar un respaldo» alcanzaba el 56,7 %. La calibración registra explícitamente los fallos de decisión incluso cuando el primer candidato está bien ordenado.
 
 ## Concurrencia y rendimiento
 
-Se utiliza WAL, synchronous=NORMAL y un pool de 8 conexiones abiertas y 4 inactivas como máximo. En modernc, el modo immediate se aplica solo a transacciones de escritura. Graph y Resolve usan ReadOnly y leen un snapshot coherente. La prueba de concurrencia mantiene abierto un snapshot mientras se confirma una escritura. Las escrituras reservan el bloqueo antes de modificar datos; ante SQLITE_BUSY al adquirirlo hay hasta cinco intentos, con espera SQLite de 100 ms, retroceso exponencial, jitter y cancelación.
+Se utiliza WAL, synchronous=NORMAL y un pool de 8 conexiones abiertas y 4 inactivas como máximo. En modernc, el modo immediate se aplica solo a transacciones de escritura. Graph y Resolve usan ReadOnly y leen un snapshot coherente. La prueba de concurrencia mantiene abierto un snapshot mientras se confirma una escritura. Las escrituras reservan el bloqueo antes de modificar datos; ante SQLITE_BUSY al adquirirlo hay hasta cinco intentos, con espera SQLite de 500 ms, retroceso exponencial, jitter y cancelación.
 
 Linux amd64, Go 1.25, AMD EPYC 9V74, 200 tarjetas y 100 muestras por celda. Valores en milisegundos. Con carga se modifica repetidamente una tarjeta desde otra goroutine. Pool nuevo significa caché de páginas de SQLite nueva; el sistema operativo puede conservar páginas en memoria. Las pruebas CLI y MCP lanzan un proceso nuevo por operación. MCP incluye negociación, llamada y cierre de la sesión.
 
