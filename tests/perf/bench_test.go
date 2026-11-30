@@ -171,14 +171,12 @@ func BenchmarkRevisions(b *testing.B) {
 		return f.Size()
 	}
 	start := size()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_, err = s.Save(ctx, cards.SaveInput{ID: "x", Topic: "x", Title: "Growth", Procedure: fmt.Sprintf("Revision %d: %s", i, bytes.Repeat([]byte("a"), 1024)), ExpectedVersion: i})
-		if err != nil {
-			b.Fatal(err)
-		}
-	}
-	b.StopTimer()
+	i := 0
+	samples(b, func() error {
+		_, err := s.Save(ctx, cards.SaveInput{ID: "x", Topic: "x", Title: "Growth", Procedure: fmt.Sprintf("Revision %d: %s", i, bytes.Repeat([]byte("a"), 1024)), ExpectedVersion: i})
+		i++
+		return err
+	})
 	end := size()
 	b.ReportMetric(float64(end), "db-bytes")
 	b.ReportMetric(float64(end-start)/float64(b.N), "bytes/revision")
@@ -206,4 +204,31 @@ func BenchmarkPragmas(b *testing.B) {
 			samples(b, func() error { _, err := s.Resolve(ctx, cards.ResolveInput{Intent: "topic70"}); return err })
 		})
 	}
+}
+
+func BenchmarkConnectedResolve(b *testing.B) {
+	ctx := context.Background()
+	s, err := cards.Open(ctx, filepath.Join(b.TempDir(), "linked.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer s.DB.Close()
+	for i := 0; i < 64; i++ {
+		id := fmt.Sprintf("node%d", i)
+		if _, err := s.Save(ctx, cards.SaveInput{ID: id, Title: id, Topic: id, Procedure: "Inspect"}); err != nil {
+			b.Fatal(err)
+		}
+		if i > 0 {
+			if _, err := s.Link(ctx, cards.Link{Source: fmt.Sprintf("node%d", (i-1)/3), Target: id, Relation: "requires"}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+	samples(b, func() error {
+		r, err := s.Resolve(ctx, cards.ResolveInput{Intent: "node0", Budget: 100000})
+		if err == nil && len(r.Dependencies) != 63 {
+			return fmt.Errorf("expected 63 dependencies, got %d", len(r.Dependencies))
+		}
+		return err
+	})
 }

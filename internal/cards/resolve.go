@@ -4,9 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+
 	"errors"
 	"regexp"
-	"sort"
+
 	"strings"
 )
 
@@ -104,10 +105,16 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 		out.Status = "candidates"
 		return out, nil
 	}
-	root, err := currentCard(ctx, tx, out.Candidates[0].ID)
+	rootID := out.Candidates[0].ID
+	var root Card
+	var isolated bool
+	err = tx.QueryRowContext(ctx, `SELECT id,topic,project,title,triggers,procedure,version,status,updated_at,last_verified_at,verified_version,evidence,
+ NOT EXISTS(SELECT 1 FROM card_links WHERE source=c.id OR target=c.id)
+ FROM cards c WHERE id=?`, rootID).Scan(&root.ID, &root.Topic, &root.Project, &root.Title, &root.Triggers, &root.Procedure, &root.Version, &root.Status, &root.UpdatedAt, &root.LastVerifiedAt, &root.VerifiedVersion, &root.Evidence, &isolated)
 	if err != nil {
 		return out, err
 	}
+	root.updateReviewState()
 	body, err := json.Marshal(root)
 	if err != nil {
 		return out, err
@@ -115,98 +122,17 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 	remaining := in.Budget - len(body)
 	if remaining < 0 {
 		out.Status = "budget_exceeded"
-		out.Missing = []string{root.ID}
-		// Report omitted dependency IDs even when the root alone exceeds budget.
-		err = expand(ctx, tx, in.Project, root.ID, 0, &out)
-		out.Status = "budget_exceeded"
+		out.Missing = []string{rootID}
+		return out, nil
+	}
+	out.Status = "resolved"
+	out.Card = &root
+	if isolated {
+		return out, nil
+	}
+	graph, err := loadSubgraph(ctx, tx, in.Project, rootID)
+	if err != nil {
 		return out, err
 	}
-	out.Card = &root
-	out.Status = "resolved"
-	err = expand(ctx, tx, in.Project, root.ID, remaining, &out)
-	return out, err
-}
-
-// Walk dependencies breadth first. Missing IDs identify omitted bodies and the depth-limit
-// frontier; a shared target is charged once. Related IDs have no body cost.
-func expand(ctx context.Context, tx *sql.Tx, project, root string, remaining int, out *Resolution) error {
-	type step struct {
-		id    string
-		depth int
-	}
-	queue := []step{{root, 0}}
-	visited := map[string]bool{root: true}
-	related := map[string]bool{}
-	for i := 0; i < len(queue); i++ {
-		cur := queue[i]
-		rows, err := tx.QueryContext(ctx, `SELECT target,relation FROM card_links WHERE source=?
- UNION ALL SELECT source,relation FROM card_links WHERE target=? AND relation='related'
- ORDER BY 2 DESC,1`, cur.id, cur.id)
-		if err != nil {
-			return err
-		}
-		var links []Link
-		for rows.Next() {
-			var l Link
-			if err = rows.Scan(&l.Target, &l.Relation); err != nil {
-				rows.Close()
-				return err
-			}
-			links = append(links, l)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return err
-		}
-		for _, l := range links {
-			if l.Relation == "related" {
-				var visible int
-				err = tx.QueryRowContext(ctx, "SELECT count(*) FROM cards WHERE id=? AND status='published' AND project IN ('',?)", l.Target, project).Scan(&visible)
-				if err != nil {
-					return err
-				}
-				if visible > 0 {
-					related[l.Target] = true
-				}
-				continue
-			}
-			if visited[l.Target] {
-				continue
-			}
-			visited[l.Target] = true
-			if cur.depth >= maxDepth {
-				out.Missing = append(out.Missing, l.Target)
-				out.Status = "incomplete"
-				continue
-			}
-			dep, err := currentCard(ctx, tx, l.Target)
-			if err != nil {
-				return err
-			}
-			body, err := json.Marshal(dep)
-			if err != nil {
-				return err
-			}
-			if dep.Status != "published" || (dep.Project != "" && dep.Project != project) {
-				out.Missing = append(out.Missing, l.Target)
-				out.Status = "incomplete"
-				continue
-			}
-			if len(body) > remaining {
-				out.Missing = append(out.Missing, l.Target)
-				out.Status = "incomplete"
-				continue
-			}
-			remaining -= len(body)
-			out.Dependencies = append(out.Dependencies, dep)
-			queue = append(queue, step{dep.ID, cur.depth + 1})
-		}
-	}
-	for id := range related {
-		out.Related = append(out.Related, id)
-	}
-	sort.Strings(out.Related)
-	sort.Strings(out.Missing)
-	return nil
+	return admitSubgraph(out, graph, in.Project, remaining)
 }
