@@ -7,17 +7,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
+	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 //go:embed schema.sql
 var schema string
+
+//go:embed v3.sql
+var editorialSchema string
 
 type Store struct{ DB *sql.DB }
 
@@ -33,34 +37,36 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
-	u := url.URL{Scheme: "file", Path: p, RawQuery: "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"}
+	u := url.URL{Scheme: "file", Path: p, RawQuery: "_pragma=busy_timeout(100)&_pragma=synchronous(NORMAL)&_pragma=mmap_size(0)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err == nil {
-		defer tx.Rollback()
-		var v int
-		err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
-		if err == nil {
-			switch v {
-			case 0:
-				_, err = tx.ExecContext(ctx, schema)
-				if err != nil {
-					break
-				}
-				fallthrough
-			case 1:
-				_, err = tx.ExecContext(ctx, graphSchema)
-			case 2:
-			default:
-				err = fmt.Errorf("unsupported schema version %d", v)
+	db.SetMaxOpenConns(8)
+	db.SetMaxIdleConns(4)
+	var current int
+	err = retryBusy(ctx, func() error { return db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current) })
+	if err == nil && current != 3 {
+		err = retryBusy(ctx, func() error {
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				return err
 			}
-		}
-		if err == nil {
-			err = tx.Commit()
-		}
+			defer tx.Rollback()
+			if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
+				return err
+			}
+			migrations := []string{schema, graphSchema, editorialSchema}
+			if current < 0 || current > len(migrations) {
+				return fmt.Errorf("unsupported schema version %d", current)
+			}
+			for _, migration := range migrations[current:] {
+				if _, err = tx.ExecContext(ctx, migration); err != nil {
+					return err
+				}
+			}
+			return tx.Commit()
+		})
 	}
 	if err != nil {
 		db.Close()
@@ -69,16 +75,46 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return &Store{db}, nil
 }
 
+// modernc skips the immediate begin mode for TxOptions.ReadOnly. Reserve the
+// writer at transaction start and retry contention only before any mutation.
+func retryBusy(ctx context.Context, fn func() error) error {
+	for attempt := 0; ; attempt++ {
+		err := fn()
+		var se *sqlite.Error
+		if !errors.As(err, &se) || se.Code()&255 != 5 || attempt == 4 {
+			return err
+		}
+		delay := time.Duration(5<<attempt) * time.Millisecond
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay + time.Duration(rand.Int64N(int64(delay)))):
+		}
+	}
+}
+func (s *Store) beginWrite(ctx context.Context) (tx *sql.Tx, err error) {
+	err = retryBusy(ctx, func() error { var e error; tx, e = s.DB.BeginTx(ctx, nil); return e })
+	return
+}
+
 type Card struct {
-	ID        string `json:"id"`
-	Topic     string `json:"topic"`
-	Project   string `json:"project"`
-	Title     string `json:"title"`
-	Triggers  string `json:"triggers"`
-	Procedure string `json:"procedure"`
-	Version   int    `json:"version"`
+	Status          string `json:"status"`
+	UpdatedAt       string `json:"updated_at,omitempty"`
+	VerifiedVersion int    `json:"verified_version"`
+	LastVerifiedAt  string `json:"last_verified_at,omitempty"`
+	Evidence        string `json:"evidence,omitempty"`
+	NeedsReview     bool   `json:"needs_review"`
+	ID              string `json:"id"`
+	Topic           string `json:"topic"`
+	Project         string `json:"project"`
+	Title           string `json:"title"`
+	Triggers        string `json:"triggers"`
+	Procedure       string `json:"procedure"`
+	Version         int    `json:"version"`
 }
 type SaveInput struct {
+	Status          string `json:"status,omitempty"`
+	Origin          string `json:"origin,omitempty"`
 	OperationID     string `json:"operation_id,omitempty"`
 	ID              string `json:"id"`
 	Topic           string `json:"topic"`
@@ -90,36 +126,71 @@ type SaveInput struct {
 }
 
 func (s *Store) Save(ctx context.Context, in SaveInput) (Card, error) {
-	c := Card{strings.TrimSpace(in.ID), strings.TrimSpace(in.Topic), strings.TrimSpace(in.Project), strings.TrimSpace(in.Title), strings.TrimSpace(in.Triggers), strings.TrimSpace(in.Procedure), in.ExpectedVersion + 1}
+	c := Card{ID: strings.TrimSpace(in.ID), Topic: strings.TrimSpace(in.Topic), Project: strings.TrimSpace(in.Project), Title: strings.TrimSpace(in.Title), Triggers: strings.TrimSpace(in.Triggers), Procedure: strings.TrimSpace(in.Procedure), Version: in.ExpectedVersion + 1, Status: in.Status}
+	switch in.Origin {
+	case "", "approved":
+	case "inferred":
+		if c.Status == "published" {
+			return Card{}, errors.New("inferred learning must start as draft")
+		}
+		c.Status = "draft"
+	case "local_correction":
+		if c.Project == "" {
+			return Card{}, errors.New("local correction requires project")
+		}
+	default:
+		return Card{}, errors.New("unknown origin")
+	}
+	if c.Status != "" && c.Status != "draft" && c.Status != "published" {
+		return Card{}, errors.New("unknown status")
+	}
 	if c.ID == "" || c.Topic == "" || c.Title == "" || c.Procedure == "" || in.ExpectedVersion < 0 {
 		return Card{}, errors.New("id, topic, title and procedure are required; expected_version must be nonnegative")
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.beginWrite(ctx)
 	if err != nil {
 		return Card{}, err
 	}
 	defer tx.Rollback()
-	snapshot, err := json.Marshal(c)
-	if err != nil {
-		return Card{}, err
-	}
+
 	if in.OperationID != "" {
 		var previous string
 		err = tx.QueryRowContext(ctx, "SELECT snapshot FROM revisions WHERE operation_id=?", in.OperationID).Scan(&previous)
 		switch {
-		case err == nil && previous == string(snapshot):
-			return c, nil
 		case err == nil:
+			var old Card
+			if err = json.Unmarshal([]byte(previous), &old); err != nil {
+				return Card{}, err
+			}
+			if old.Status == "" {
+				old.Status = "published"
+				old.NeedsReview = true
+			}
+			if old.ID == c.ID && old.Project == c.Project && old.Topic == c.Topic && old.Title == c.Title && old.Procedure == c.Procedure && old.Triggers == c.Triggers && old.Version == c.Version && (c.Status == "" || old.Status == c.Status) {
+				return old, nil
+			}
+
 			return Card{}, errors.New("operation_id was used with a different payload")
 		case !errors.Is(err, sql.ErrNoRows):
 			return Card{}, err
 		}
 	}
+	c.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	if in.ExpectedVersion == 0 {
-		_, err = tx.ExecContext(ctx, "INSERT INTO cards(id,topic,project,title,triggers,procedure,version) VALUES (?,?,?,?,?,?,?)", c.ID, c.Topic, c.Project, c.Title, c.Triggers, c.Procedure, c.Version)
+		if c.Status == "" {
+			c.Status = "published"
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO cards(id,topic,project,title,triggers,procedure,version,status,updated_at) VALUES (?,?,?,?,?,?,?,?,?)", c.ID, c.Topic, c.Project, c.Title, c.Triggers, c.Procedure, c.Version, c.Status, c.UpdatedAt)
 	} else {
+		var prior string
+		if err := tx.QueryRowContext(ctx, "SELECT status,verified_version,last_verified_at,evidence FROM cards WHERE id=?", c.ID).Scan(&prior, &c.VerifiedVersion, &c.LastVerifiedAt, &c.Evidence); err != nil {
+			return Card{}, err
+		}
+		if c.Status == "" {
+			c.Status = prior
+		}
 		var result sql.Result
-		result, err = tx.ExecContext(ctx, "UPDATE cards SET title=?,triggers=?,procedure=?,version=? WHERE id=? AND version=? AND project=? AND topic=?", c.Title, c.Triggers, c.Procedure, c.Version, c.ID, in.ExpectedVersion, c.Project, c.Topic)
+		result, err = tx.ExecContext(ctx, "UPDATE cards SET title=?,triggers=?,procedure=?,version=?,status=?,updated_at=? WHERE id=? AND version=? AND project=? AND topic=?", c.Title, c.Triggers, c.Procedure, c.Version, c.Status, c.UpdatedAt, c.ID, in.ExpectedVersion, c.Project, c.Topic)
 		if err == nil {
 			var n int64
 			n, err = result.RowsAffected()
@@ -128,6 +199,11 @@ func (s *Store) Save(ctx context.Context, in SaveInput) (Card, error) {
 			}
 		}
 	}
+	if err != nil {
+		return Card{}, err
+	}
+	c.NeedsReview = c.Version > c.VerifiedVersion
+	snapshot, err := json.Marshal(c)
 	if err != nil {
 		return Card{}, err
 	}
@@ -147,85 +223,74 @@ func (s *Store) Get(ctx context.Context, in GetInput) (Card, error) {
 	if in.Version < 0 {
 		return Card{}, errors.New("invalid version")
 	}
-	var body string
-	err := s.DB.QueryRowContext(ctx, "SELECT snapshot FROM revisions WHERE card_id=? AND (?=0 OR version=?) ORDER BY version DESC LIMIT 1", in.ID, in.Version, in.Version).Scan(&body)
-	var c Card
-	if err == nil {
-		err = json.Unmarshal([]byte(body), &c)
+	if in.Version == 0 {
+		return currentCard(ctx, s.DB, in.ID)
 	}
+	var body string
+	err := s.DB.QueryRowContext(ctx, "SELECT snapshot FROM revisions WHERE card_id=? AND version=?", in.ID, in.Version).Scan(&body)
+	var c Card
+	if err != nil {
+		return c, err
+	}
+	if err = json.Unmarshal([]byte(body), &c); err != nil {
+		return c, err
+	}
+	if c.Status == "" {
+		c.Status = "published"
+	}
+	err = s.DB.QueryRowContext(ctx, "SELECT verified_at,evidence FROM verifications WHERE card_id=? AND version=? ORDER BY rowid DESC LIMIT 1", in.ID, in.Version).Scan(&c.LastVerifiedAt, &c.Evidence)
+	if err == nil {
+		c.VerifiedVersion = in.Version
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return c, err
+	}
+	c.NeedsReview = c.Version > c.VerifiedVersion
+	return c, nil
+}
+
+type queryRow interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func currentCard(ctx context.Context, q queryRow, id string) (Card, error) {
+	var c Card
+	err := q.QueryRowContext(ctx, "SELECT id,topic,project,title,triggers,procedure,version,status,updated_at,last_verified_at,verified_version,evidence FROM cards WHERE id=?", id).Scan(&c.ID, &c.Topic, &c.Project, &c.Title, &c.Triggers, &c.Procedure, &c.Version, &c.Status, &c.UpdatedAt, &c.LastVerifiedAt, &c.VerifiedVersion, &c.Evidence)
+	c.NeedsReview = c.Version > c.VerifiedVersion
 	return c, err
 }
 
-type ResolveInput struct {
-	Intent  string `json:"intent"`
-	Project string `json:"project,omitempty"`
-	Budget  int    `json:"budget,omitempty"`
-}
-type Match struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Version int    `json:"version"`
-}
-type Resolution struct {
-	Status     string  `json:"status"`
-	Candidates []Match `json:"candidates,omitempty"`
-	Card       *Card   `json:"card,omitempty"`
+type VerifyInput struct {
+	ID       string `json:"id"`
+	Version  int    `json:"version"`
+	Evidence string `json:"evidence"`
 }
 
-var words = regexp.MustCompile(`[\pL\pN_]+`)
-
-func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error) {
-	if in.Budget < 0 || len(in.Intent) > 4096 {
-		return Resolution{}, errors.New("invalid budget or intent too long")
+func (s *Store) Verify(ctx context.Context, in VerifyInput) (Card, error) {
+	evidence := strings.TrimSpace(in.Evidence)
+	if in.Version <= 0 || evidence == "" {
+		return Card{}, errors.New("specific version and evidence required")
 	}
-	if in.Budget == 0 {
-		in.Budget = 4000
-	}
-	terms := words.FindAllString(strings.ToLower(in.Intent), -1)
-	if len(terms) == 0 || len(terms) > 64 {
-		return Resolution{}, errors.New("intent requires 1 to 64 words")
-	}
-	for i, t := range terms {
-		terms[i] = `"` + t + `"`
-	}
-	// Match topic variants first; a project specialization inherits its parent's activation terms.
-	rows, err := s.DB.QueryContext(ctx, `WITH hits AS MATERIALIZED (
- SELECT c.topic,bm25(cards_fts,6,8,1) score FROM cards_fts JOIN cards c ON c.rowid=cards_fts.rowid
- WHERE cards_fts MATCH ? AND (c.project='' OR c.project=?)
- ) SELECT c.id,c.title,c.version,c.topic,c.project,c.triggers,c.procedure FROM cards c
- JOIN (SELECT topic,min(score) AS score FROM hits GROUP BY topic) h ON h.topic=c.topic
- WHERE (c.project=? OR (c.project='' AND NOT EXISTS(SELECT 1 FROM cards p WHERE p.topic=c.topic AND p.project=? AND p.project<>'')))
- ORDER BY h.score,c.id LIMIT 3`, strings.Join(terms, " OR "), in.Project, in.Project, in.Project)
+	tx, err := s.beginWrite(ctx)
 	if err != nil {
-		return Resolution{}, err
+		return Card{}, err
 	}
-	defer rows.Close()
-	out := Resolution{Status: "no_match"}
-	var best Card
-	for rows.Next() {
-		var c Card
-		if err := rows.Scan(&c.ID, &c.Title, &c.Version, &c.Topic, &c.Project, &c.Triggers, &c.Procedure); err != nil {
-			return out, err
-		}
-		if len(out.Candidates) == 0 {
-			best = c
-		}
-		out.Candidates = append(out.Candidates, Match{c.ID, c.Title, c.Version})
+	defer tx.Rollback()
+	c, err := currentCard(ctx, tx, in.ID)
+	if err != nil {
+		return c, err
 	}
-	if err := rows.Err(); err != nil {
-		return out, err
+	if in.Version != c.Version {
+		return c, errors.New("version changed before verification")
 	}
-	switch len(out.Candidates) {
-	case 0:
-	case 1:
-		out.Status = "budget_exceeded"
-		body, _ := json.Marshal(best)
-		if len(body) <= in.Budget {
-			out.Status = "resolved"
-			out.Card = &best
-		}
-	default:
-		out.Status = "candidates"
+	stamp := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err = tx.ExecContext(ctx, "INSERT INTO verifications VALUES(?,?,?,?)", in.ID, in.Version, stamp, evidence)
+	if err != nil {
+		return c, err
 	}
-	return out, nil
+	_, err = tx.ExecContext(ctx, "UPDATE cards SET last_verified_at=?,verified_version=?,evidence=? WHERE id=?", stamp, in.Version, evidence, in.ID)
+	if err != nil {
+		return c, err
+	}
+	c.VerifiedVersion, c.LastVerifiedAt, c.Evidence, c.NeedsReview = in.Version, stamp, evidence, false
+	return c, tx.Commit()
 }

@@ -55,7 +55,7 @@ Para conectar dos tarjetas existentes, envía este JSON por stdin a `memory-card
 {"source":"diagnosticar-comando","target":"seguir-binding","relation":"requires"}
 ```
 
-La flecha conceptual va del origen al destino para `requires` y `extends`. El panel lateral distingue ambos sentidos. `related` expresa una asociación simétrica. Los enlaces describen el mapa actual del banco y todavía no expanden las dependencias en `memory_resolve`.
+La flecha conceptual va del origen al destino para `requires` y `extends`. El panel lateral distingue ambos sentidos. `related` expresa una asociación simétrica. El resolver expande los enlaces dirigidos en la misma lectura consistente del banco.
 
 ## Conectar un agente
 
@@ -68,6 +68,8 @@ En cualquier cliente compatible con MCP stdio, configura el ejecutable y el argu
 | Herramienta MCP | CLI | Uso |
 | --- | --- | --- |
 | memory_resolve | resolve | Buscar por intención y proyecto opcional. |
+| memory_verify_card | verify | Verificar una versión concreta con evidencia. |
+| memory_link_cards | link | Registrar una relación. |
 | memory_get_card | get | Leer por ID y versión opcional. |
 | memory_upsert_card | save | Guardar un procedimiento aprobado con control de versión. |
 
@@ -77,6 +79,10 @@ Un cliente con ejecución de procesos también puede escribir un objeto JSON en 
 
 - Un proyecto vacío identifica el estándar personal. Se puede crear otro ID con el mismo tema y un proyecto concreto. La resolución prioriza la variante de ese proyecto e incluye los términos de activación de la tarjeta personal. El alcance organiza la búsqueda. Los clientes locales con acceso a la misma base pueden consultar por ID.
 - Una creación usa expected_version 0. Una edición conserva ID, tema y proyecto e indica la versión vigente. operation_id permite repetir una escritura con la misma carga y recuperar la revisión resultante.
-- La búsqueda es léxica. Si coincide un tema devuelve resolved, si hay varios devuelve hasta tres candidatos, y si falta coincidencia devuelve no_match. Un presupuesto insuficiente devuelve budget_exceeded. El presupuesto limita la tarjeta serializada en bytes UTF-8 y por defecto vale 4000; los metadatos de la respuesta se envían aparte.
+- Las tarjetas preexistentes migran como publicadas y pendientes de verificación. La fecha de edición histórica desconocida se omite. Una creación aprobada conserva el comportamiento publicado de la CLI original. Usa `origin: "inferred"` para crear un borrador o `origin: "local_correction"` junto con el proyecto. Una edición puede publicar explícitamente con `status: "published"`.
+- `verify` recibe `{"id":"wpf-command","version":1,"evidence":"Prueba CanExecute aprobada en CI #42"}`. Verifica la versión vigente en la transacción y conserva su fecha de edición. Una edición posterior vuelve a indicar `needs_review`. La evidencia conserva el número de versión verificado.
+- El resolver busca procedimientos publicados y devuelve hasta tres candidatos. Usa un suelo de puntuación de 0,000001 sobre −BM25 y un margen relativo mínimo del 20 % para elegir. Un empate o una ventaja insuficiente produce `candidates`. Una búsqueda sin evidencia suficiente devuelve `no_match`.
+- El presupuesto predeterminado es 4000 bytes UTF-8. Se suma la longitud exacta de `json.Marshal` de cada tarjeta incluida (raíz y dependencias únicas). IDs, envoltura, puntuación y listas de control van aparte. Si la raíz no cabe, devuelve `budget_exceeded`. Si falta un procedimiento requerido o base de especialización, devuelve `incomplete` y `missing`. El recorrido sigue hasta ocho saltos; al límite devuelve los IDs de la frontera. Los vínculos `related` solo aportan IDs opcionales.
 - backup crea un destino nuevo con la API de respaldo de SQLite mientras la base está abierta. El respaldo es una operación de mantenimiento de la CLI.
-- La primera entrega cubre persistencia, historial, especialización por proyecto, recuperación básica y respaldo. La [arquitectura](docs/Memory-Cards-Arquitectura-v2.txt) describe también las próximas entregas de curación, verificación, dependencias entre tarjetas, calibración del ranking y editor visual.
+
+Ejecuta `memory-cards self-test --json` para probar migración inicial, escritura, enlace, verificación, respaldo y resolución en un banco temporal. Consulta los [resultados y comandos de calibración](docs/entrega-2.md).

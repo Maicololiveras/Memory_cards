@@ -1,0 +1,31 @@
+intent	project	expected	required
+El botón está gris		command	binding
+Por qué no se habilita el botón	demo	command-demo	binding
+CanExecute	other	command	binding
+DelegateCommand	demo	command-demo	binding
+La propiedad aparece vacía		binding	
+Dónde reviso el DataContext		binding	
+Copia de seguridad mientras escriben		backup	
+Necesito restaurar un respaldo		restore	
+SetMaxOpenConns		pool	
+La base está bloqueada		busy	
+SQLITE_BUSY		busy	
+Cómo consolidar el WAL		wal	
+--json		json	
+indentar JSON		format	
+medir p95		latency	
+percentil 95		latency	
+v1.2		compat	
+v1.3		compat13	
+las ramas chocan		merge	
+aplicar un parche		patch	
+tildes rotas en la terminal		ci	
+handshake por stdio		mcp	
+instalador portable		archive	
+regla local del repositorio		scope	
+revisión pendiente de evidencia		verify	
+compatibilidad de protocolo		?compat,compat13	
+corregir procedimiento o registrar evidencia		?editor,verify	
+cómo pintar una pared		-	
+de la para el		-	
+v9.8		-	

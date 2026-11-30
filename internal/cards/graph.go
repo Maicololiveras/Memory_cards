@@ -2,6 +2,7 @@ package cards
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 )
 
@@ -21,7 +22,7 @@ type Link struct {
 }
 
 func (s *Store) Link(ctx context.Context, l Link) (Link, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.beginWrite(ctx)
 	if err != nil {
 		return l, err
 	}
@@ -60,7 +61,7 @@ type Graph struct {
 
 func (s *Store) Graph(ctx context.Context) (Graph, error) {
 	g := Graph{[]Node{}, []Link{}}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return g, err
 	}

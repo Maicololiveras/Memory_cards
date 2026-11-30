@@ -1,0 +1,22 @@
+id	project	topic	title	triggers	procedure
+binding		wpf/binding	Rastrear un binding	DataContext propiedad vacía enlace XAML	Inspecciona el contexto de datos en la vista.
+command		wpf/command	Diagnosticar un comando WPF	botón deshabilitado botón gris CanExecute no se habilita	Comprueba el predicado y la notificación de cambio.
+command-demo	demo	wpf/command	Comando del proyecto demo	DelegateCommand	Revisa la suscripción local.
+backup		sql/backup	Respaldar SQLite	copia de seguridad respaldo mientras escriben	Usa la API de backup y abre la copia.
+restore		sql/restore	Restaurar una copia	recuperar respaldo restauración	Comprueba la integridad del banco restaurado.
+pool		sql/pool	Configurar el pool	conexiones simultáneas límite SetMaxOpenConns	Configura un límite y mide tiempos de espera.
+busy		sql/busy	Resolver SQLITE_BUSY	base bloqueada reintentar escritura jitter	Reintenta con espera acotada.
+wal		sql/wal	Consolidar el WAL	checkpoint fichero wal crece	Comprueba lectores activos y ejecuta un checkpoint.
+json		cli/json	Salida legible por máquinas	--json informe estructurado	Imprime un documento en stdout.
+format		format/json	Formatear JSON	indentar JSON bonito	Aplica la sangría al documento.
+latency		perf/p95	Medir latencia	p95 percentil 95 cola lenta	Ordena las muestras y calcula percentiles.
+compat		api/v1	Compatibilidad de protocolo	v1.2 protocolo anterior	Migra el contrato conservando las respuestas.
+compat13		api/v13	Compatibilidad reciente	v1.3 protocolo nuevo	Valida las nuevas respuestas.
+merge		git/conflict	Resolver conflictos Git	conflicto de merge ramas chocan	Revisa los cambios de ambas ramas.
+patch		git/patch	Aplicar un parche	diff parche aplicar cambios	Verifica el diff antes de aplicarlo.
+ci		ci/windows	Diagnóstico en Windows	CRLF caracteres rotos tildes terminal	Comprueba la codificación del proceso.
+mcp		mcp/init	Inicializar MCP	handshake initialize stdio	Negocia la versión y las capacidades.
+archive		zip/export	Empaquetar distribución	zip instalador portable	Comprueba los archivos del paquete.
+scope		cards/scope	Especializar por proyecto	regla local alcance repositorio	Guarda una variante con el mismo tema.
+verify		cards/review	Verificar una tarjeta	evidencia revisión pendiente	Registra la prueba y la versión.
+editor		cards/edit	Corregir una tarjeta	edición corregir procedimiento	Guarda la revisión con versión esperada.

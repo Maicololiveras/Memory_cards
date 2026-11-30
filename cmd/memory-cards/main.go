@@ -40,8 +40,14 @@ func command[I, O any](ctx context.Context, run func(context.Context, I) (O, err
 func run() error {
 	path := flag.String("db", os.Getenv("MEMORY_CARDS_DB"), "SQLite database path")
 	flag.Parse()
+	if flag.NArg() >= 1 && flag.Arg(0) == "self-test" {
+		if flag.NArg() > 2 || (flag.NArg() == 2 && flag.Arg(1) != "--json") {
+			return errors.New("usage: memory-cards self-test --json")
+		}
+		return selfTest(context.Background())
+	}
 	if flag.NArg() != 1 {
-		return errors.New("usage: memory-cards [-db PATH] {mcp|save|get|resolve|backup|link|panel}")
+		return errors.New("usage: memory-cards [-db PATH] {mcp|save|get|resolve|backup|link|panel|verify|self-test}")
 	}
 	if *path == "" {
 		dir, err := os.UserConfigDir()
@@ -57,6 +63,8 @@ func run() error {
 	}
 	defer s.DB.Close()
 	switch flag.Arg(0) {
+	case "verify":
+		return command(ctx, s.Verify)
 	case "panel":
 		return panel.Serve(s)
 	case "link":
@@ -71,10 +79,11 @@ func run() error {
 		return command(ctx, s.Resolve)
 	case "mcp":
 		server := mcp.NewServer(&mcp.Implementation{Name: "memory-cards", Version: "0.1.0"}, nil)
+		register(server, "memory_verify_card", "Verify the current version with evidence; publication is a separate edit.", s.Verify)
 		register(server, "memory_link_cards", "Connect two card IDs using related, requires or extends.", s.Link)
-		register(server, "memory_upsert_card", "Save an explicitly approved procedure. Use expected_version 0 to create or the current version to edit. Empty project means personal scope.", s.Save)
+		register(server, "memory_upsert_card", "Set origin=inferred for draft learning or origin=local_correction with project. Use expected_version 0 to create or the current version to edit. Empty project means personal scope.", s.Save)
 		register(server, "memory_get_card", "Open a known card by ID, optionally at an exact version.", s.Get)
-		register(server, "memory_resolve", "Find procedures for an intent and project. Budget limits the serialized card in UTF-8 bytes (default 4000). Multiple matches return candidates.", s.Resolve)
+		register(server, "memory_resolve", "Find procedures for an intent and project. Budget limits the serialized card in UTF-8 bytes (default 4000). Close scores return candidates. Dependencies share the budget.", s.Resolve)
 		return server.Run(ctx, &mcp.StdioTransport{})
 	default:
 		return fmt.Errorf("unknown command %q", flag.Arg(0))

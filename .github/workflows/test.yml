@@ -19,3 +19,9 @@ jobs:
       - run: go test ./...
       - run: go build -o memory-cards-test.exe ./cmd/memory-cards
       - run: python tests/smoke.py ./memory-cards-test.exe
+      - run: ./memory-cards-test.exe self-test --json
+      - run: python tests/calibration/run.py ./memory-cards-test.exe --check
+      - name: Benchmark smoke
+        env:
+          MEMORY_CARDS_BIN: ${{ github.workspace }}/memory-cards-test.exe
+        run: go test ./tests/perf -run '^$' -bench . -benchtime=3x
