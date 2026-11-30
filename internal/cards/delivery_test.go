@@ -285,25 +285,27 @@ func TestPoolBusyTimeout(t *testing.T) {
 func TestEditorialPolicyMatrix(t *testing.T) {
 	// Expected results by input status: omitted, draft, published, unknown.
 	cases := []struct {
-		origin string
-		create bool
-		wants  [4]string
+		origin, project string
+		create          bool
+		wants           [4]string
 	}{
-		{"", true, [4]string{"published", "draft", "published", "error"}},
-		{"", false, [4]string{"", "draft", "published", "error"}},
-		{"approved", true, [4]string{"published", "draft", "published", "error"}},
-		{"approved", false, [4]string{"", "draft", "published", "error"}},
-		{"local_correction", true, [4]string{"draft", "draft", "error", "error"}},
-		{"local_correction", false, [4]string{"", "draft", "published", "error"}},
-		{"inferred", true, [4]string{"draft", "draft", "error", "error"}},
-		{"inferred", false, [4]string{"draft", "draft", "error", "error"}},
-		{"unknown", true, [4]string{"error", "error", "error", "error"}},
-		{"unknown", false, [4]string{"error", "error", "error", "error"}},
+		{"", "demo", true, [4]string{"published", "draft", "published", "error"}},
+		{"", "demo", false, [4]string{"", "draft", "published", "error"}},
+		{"approved", "demo", true, [4]string{"published", "draft", "published", "error"}},
+		{"approved", "demo", false, [4]string{"", "draft", "published", "error"}},
+		{"local_correction", "demo", true, [4]string{"draft", "draft", "error", "error"}},
+		{"local_correction", "demo", false, [4]string{"", "draft", "published", "error"}},
+		{"local_correction", "", true, [4]string{"error", "error", "error", "error"}},
+		{"local_correction", "", false, [4]string{"error", "error", "error", "error"}},
+		{"inferred", "demo", true, [4]string{"draft", "draft", "error", "error"}},
+		{"inferred", "demo", false, [4]string{"draft", "draft", "error", "error"}},
+		{"unknown", "demo", true, [4]string{"error", "error", "error", "error"}},
+		{"unknown", "demo", false, [4]string{"error", "error", "error", "error"}},
 	}
 	for _, tc := range cases {
 		for i, status := range []string{"", "draft", "published", "unknown"} {
-			t.Run(fmt.Sprintf("%s/create=%t/status=%s", tc.origin, tc.create, status), func(t *testing.T) {
-				c := Card{Project: "demo", Status: status}
+			t.Run(fmt.Sprintf("%s/project=%s/create=%t/status=%s", tc.origin, tc.project, tc.create, status), func(t *testing.T) {
+				c := Card{Project: tc.project, Status: status}
 				err := applyEditorialPolicy(&c, tc.origin, tc.create)
 				if (err != nil) != (tc.wants[i] == "error") || (err == nil && c.Status != tc.wants[i]) {
 					t.Fatalf("status=%q err=%v want=%q", c.Status, err, tc.wants[i])
