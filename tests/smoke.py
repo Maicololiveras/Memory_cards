@@ -15,7 +15,7 @@ class Clients(unittest.TestCase):
 
     def cli(self, verb, payload, ok=True):
         proc = subprocess.run([*self.args, verb], input=json.dumps(payload),
-                              text=True, capture_output=True, timeout=15)
+                              text=True, encoding="utf-8", capture_output=True, timeout=15)
         if not ok:
             self.assertNotEqual(proc.returncode, 0)
             return
@@ -45,10 +45,10 @@ class Clients(unittest.TestCase):
         def request(i, method, params):
             return dict(jsonrpc="2.0", id=i, method=method, params=params)
         with subprocess.Popen([*self.args, "mcp"], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, text=True, encoding="utf-8") as p:
+                              stdout=subprocess.PIPE) as p:
             try:
                 def send(msg):
-                    p.stdin.write(json.dumps(msg) + "\n")
+                    p.stdin.write(json.dumps(msg).encode("utf-8") + b"\r\n")
                     p.stdin.flush()
                 def call(i, method, params):
                     send(request(i, method, params))

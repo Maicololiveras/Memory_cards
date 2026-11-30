@@ -4,7 +4,7 @@ Memoria procedimental local para agentes y herramientas de desarrollo. Guarda pr
 
 ## Compilar y probar
 
-Desde la raíz del repositorio, con Go 1.24 o superior:
+Desde la raíz del repositorio, con Go 1.25 o superior:
 
 ```sh
 go build -o bin/memory-cards ./cmd/memory-cards
