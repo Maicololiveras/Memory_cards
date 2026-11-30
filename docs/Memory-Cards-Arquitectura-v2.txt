@@ -1,0 +1,86 @@
+MEMORY CARDS
+Arquitectura propuesta · Revisión 2 · 29 de noviembre de 2026
+
+1. Propósito y límites
+
+Memory Cards convierte procedimientos aprobados en tarjetas reutilizables. La pregunta que resuelve el motor es «¿qué procedimiento aplica a esta tarea, en este proyecto, y qué necesita recibir el agente para ejecutarlo?». La primera versión funciona localmente y puede operar sin Engram, Gentle Graph ni un modelo de embeddings.
+
+En Arise, Engram puede aportar decisiones previas del proyecto y Gentle Graph puede localizar código y relaciones. El jefe de taller consulta cada herramienta cuando la tarea lo justifica. Puede delegar una tarjeta junto con la subtarea; el subagente que ya recibió el procedimiento completo empieza a trabajar directamente.
+
+2. Componentes y responsabilidades
+
+• Núcleo local. Un mismo servicio de aplicación implementa resolución, lectura, escritura, revisión y respaldo. MCP por stdio y CLI son adaptadores sobre ese núcleo. La UI local invoca las mismas operaciones. Así, el autoguardado del editor respeta las mismas reglas de versión que una escritura de Arise.
+• Persistencia. SQLite conserva tarjetas, enlaces e historial. FTS5 indexa texto con contenido externo. La recuperación y la curación funcionan sin conexión.
+• Skill del agente. Explica cuándo resolver por intención, abrir por ID, proponer una tarjeta y pedir más contexto. La lista de silos sirve para explorar. Un agente puede saltarse esa navegación cuando conoce el ID o la tarea.
+• Distribución propuesta. Go con SQLite y FTS5 embebidos, con CLI y MCP en el mismo ejecutable. La UI puede servirse desde ese proceso cuando el usuario abra el editor. Validar en los binarios finales de Windows, macOS y Linux la presencia de FTS5, el arranque y el acceso a la carpeta de datos.
+
+3. Modelo de datos
+
+master_skills — Identificador, nombre, resumen y términos de activación del silo.
+memory_cards — Clave entera estable para SQLite/FTS, ID público estable, clave temática, silo, alcance, proyecto, título, resumen, frases de activación, etiquetas, procedimiento, antipatrones, estado editorial, versión, fechas de edición y verificación, evidencia y próxima revisión opcional. La identidad lógica combina tema, alcance y proyecto. Imponer unicidad también para tarjetas personales sin proyecto.
+card_links — Origen, destino y relación. «requires» indica un requisito de ejecución; «extends», una especialización explícita; «related», una referencia opcional. Las claves foráneas preservan la integridad.
+card_revisions — Instantánea recuperable del contenido y enlaces por versión, con autor y motivo. Permite reconstruir qué recibió un agente y recuperar una versión desde el editor.
+cards_fts — Índice FTS5 con contenido externo sobre memory_cards. El rowid enlaza con la clave entera. Indexar título, frases de activación, resumen, etiquetas y texto técnico. Mantener altas, cambios y bajas dentro de la transacción original. Una migración debe reconstruir el índice para filas preexistentes.
+Operaciones de escritura — Conservar la identidad y el resultado de las operaciones reintentables durante el plazo de reintento que declare el contrato.
+
+4. Recuperación y contrato MCP
+
+memory_resolve(intent, project, budget) es la entrada habitual del jefe de taller. Primero determina el alcance aplicable. Busca por frases de activación, términos técnicos y etiquetas, ordena candidatos con BM25 y devuelve la tarjeta publicada que corresponda, su versión, alcance y razón de selección. Para variantes del mismo tema, la especialización aprobada del proyecto tiene precedencia sobre el estándar personal. Probar los pesos y el criterio de aceptación con consultas etiquetadas. Mantener desempates reproducibles.
+
+La respuesta distingue entre procedimiento completo, candidatos ambiguos, coincidencia insuficiente y dependencias pendientes. Si falta presupuesto para un requisito, indicar qué ID falta y marcar el resultado como incompleto. Recorrer el grafo con deduplicación, límite de profundidad y presupuesto total; rechazar ciclos en requires/extends al editar. Las referencias related se entregan como IDs opcionales. Documentar la unidad del presupuesto y el método de estimación de tokens.
+
+memory_get_card(id, version?, budget?) abre una tarjeta conocida y, si se solicita, una revisión concreta.
+memory_search(query, project?, skill_id?, limit?) permite inspeccionar candidatos mediante ID, título, alcance y fragmento breve.
+memory_list_skills y memory_list_cards ofrecen navegación paginada con resúmenes.
+memory_upsert_card acepta el contenido, enlaces, alcance, expected_version e identificador de operación.
+memory_verify_card registra la evidencia y la revisión de una versión concreta.
+
+Ejemplo WPF. «El botón Calcular sigue deshabilitado» activa una tarjeta con expresiones como «botón deshabilitado», «comando no se habilita» e «ICommand.CanExecute». El procedimiento indica seguir el binding hasta el ViewModel, localizar el predicado y comprobar cuándo se reevalúa. La condición específica del dominio se descubre en el código del proyecto. Una variante del proyecto puede precisar cómo seguir DelegateCommand.
+
+5. Curación, concurrencia y recuperación
+
+Una corrección local nace con alcance de proyecto. Una indicación explícita de guardar un estándar personal permite publicarlo en ese ámbito. Si el agente infiere un aprendizaje, lo propone como borrador. El motor selecciona procedimientos publicados y comunica si les corresponde revisión. Editar cambia updated_at. Verificar requiere evidencia y actualiza last_verified sobre la versión revisada.
+
+Una sola transacción guarda tarjeta, enlaces, historial y resultado de la operación. expected_version detecta ediciones concurrentes y permite mostrar al editor qué cambió. Un reintento con el mismo identificador y contenido recupera el resultado anterior. La reutilización del identificador con datos distintos devuelve conflicto. Ante bloqueo temporal de SQLite, aplicar espera acotada y respetar la cancelación del cliente.
+
+Activar WAL y claves foráneas en las conexiones que lo requieran. Medir la configuración con lecturas concurrentes y edición real antes de fijar mmap, cachés o tiempos de espera. Versionar migraciones. Ofrecer respaldo consistente con la API de backup de SQLite y probar restauración en otra ubicación. Incluir una escritura confirmada mientras el WAL está activo y verificar tarjetas, enlaces, revisiones y búsquedas tras restaurar.
+
+6. Interfaz local
+
+Árbol de silos, buscador global, editor de procedimiento y antipatrones, historial y vista de relaciones. Mostrar alcance, estado editorial, revisión pendiente y evidencia. El autoguardado conserva borradores sin publicar ni verificar automáticamente. El flujo de revisión permite comparar versiones y aprobar la que se verificó. Priorizar resolución y edición antes del grafo visual.
+
+7. Evidencia de rendimiento
+
+Medición exploratoria de esta revisión con SQLite 3.53.1. Corpus sintético reproducible con semilla 42, 260 términos por cuerpo, WAL consolidado y tamaños decimales. Se comparó el esquema original con una variante de contenido externo. El ensayo excluye el nuevo historial y la UI.
+
+Tarjetas       Esquema original       FTS externo       Reducción aproximada
+   1.000            9,74 MB              5,62 MB                  42 %
+  10.000           96,17 MB             55,14 MB                  43 %
+
+Búsqueda en el esquema original con 10.000 filas, caché caliente, 100 repeticiones por consulta, BM25 y límite de cinco IDs:
+• Término con 100 coincidencias. Mediana 0,06 ms; p95 0,08 ms.
+• Término con 10.000 coincidencias. Mediana 3,96 ms; p95 4,15 ms.
+
+Estas cifras corresponden al SQL local. El objetivo de búsqueda inferior a 5 ms requiere validación con tarjetas reales, fragmentos, filtros, caché fría y escrituras concurrentes. Medir también el tamaño con historial, la latencia MCP de extremo a extremo, el arranque y la memoria residente.
+
+8. Entregas y pruebas de aceptación
+
+Primera entrega — Núcleo, migraciones, FTS externo, edición transaccional y backup. Probar altas, cambios, bajas, reconstrucción del índice, escrituras simultáneas, repetición tras timeout y restauración. Ejecutar self-test --json en una base temporal con el binario distribuido.
+
+Segunda entrega — Resolución por intención, ámbito y presupuesto. Preparar 30 tareas reales antes de ajustar pesos o frases. Incluir vocabulario cotidiano, símbolos técnicos, variantes por proyecto, ambigüedad y tareas sin tarjeta aplicable. Medir aciertos en primera posición y entre las tres primeras, abstenciones correctas y requisitos omitidos.
+
+Tercera entrega — Prueba A/B/C en Gentle Shell. Comparar sin tarjetas, con navegación por silos y con memory_resolve. Mantener tarea, modelo, repositorio y condiciones de caché comparables. Verificar la solución contra el código y registrar tiempo total, llamadas y tokens. Incluir un repositorio distinto del que dio origen a cada tarjeta para evaluar transferencia.
+
+Cuarta entrega — Editor, revisión humana, historial y grafo. Integrar con Arise y los talleres cuando el ensayo muestre que la selección mejora la tarea o reduce el coste manteniendo la corrección.
+
+Referencias técnicas
+Engram, arquitectura y recuperación progresiva
+https://github.com/Gentleman-Programming/engram/blob/main/docs/ARCHITECTURE.md
+Engram, motor local y manejo de escrituras
+https://github.com/Gentleman-Programming/engram/blob/main/internal/store/store.go
+Engram, pruebas del binario
+https://github.com/Gentleman-Programming/engram/blob/main/docs/SELF-TESTING.md
+SQLite, FTS5 y tablas de contenido externo
+https://www.sqlite.org/fts5.html
+SQLite, respaldo en línea
+https://www.sqlite.org/backup.html
