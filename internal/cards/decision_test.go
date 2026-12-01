@@ -12,6 +12,9 @@ func TestDecisionEvidence(t *testing.T) {
 		want         string
 	}{
 		{"no lexical support", "factura", nil, "no_match"},
+		{"strong body-only leader", "paquetes perdidos", []decisionCandidate{{8, "red local"}, {7, "paquetes"}}, "no_match"},
+		{"generic activation excluded", "cómo configurar dns", []decisionCandidate{{2, "Cómo configurar"}}, "no_match"},
+		{"generic rival excluded", "respaldo definir", []decisionCandidate{{9, "respaldo"}, {6, "definir"}}, "resolved"},
 		{"below floor", "factura", []decisionCandidate{{minScore / 2, "factura"}}, "no_match"},
 		{"near tie with specific trigger", "conexión remota", []decisionCandidate{{8, "conexion remota"}, {7.99, "conexión"}}, "resolved"},
 		{"different intent clauses", "compilar paquete firmar manifiesto", []decisionCandidate{{9, "compilar paquete"}, {3, "firmar manifiesto"}}, "candidates"},

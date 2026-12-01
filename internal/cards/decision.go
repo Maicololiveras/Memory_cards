@@ -33,7 +33,7 @@ func coverage(intent []string, text string) map[string]bool {
 	matched := map[string]bool{}
 	for _, w := range intent {
 		w = foldSpanish(w)
-		if vocabulary[w] {
+		if !stop[w] && vocabulary[w] {
 			matched[w] = true
 		}
 	}
@@ -57,6 +57,9 @@ func decideResolution(intent []string, ranked []decisionCandidate) string {
 	}
 	leader := ranked[0]
 	first := coverage(intent, leader.activation)
+	if len(first) == 0 {
+		return "no_match"
+	}
 	for _, runner := range ranked[1:] {
 		if runner.score < minScore {
 			continue

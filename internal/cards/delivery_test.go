@@ -334,3 +334,26 @@ func TestRootBudgetSkipsUnreadableSubgraph(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestResolveRequiresActivationEvidence(t *testing.T) {
+	ctx := context.Background()
+	s := bank(t)
+	for _, c := range []SaveInput{
+		{ID: "guide", Title: "Configurar la bienvenida", Topic: "ux", Triggers: "primer día", Procedure: "Solicita DNS y certificado SSL en Cloudflare."},
+		{ID: "restore", Title: "Recuperación", Topic: "ops", Triggers: "respaldo", Procedure: "Restaurar contenido."},
+	} {
+		if _, err := s.Save(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{"configurar dns y certificado ssl en cloudflare", "cuándo usar cómo poner", "hacer evitar definir separar poner usar tener configurar"} {
+		r, err := s.Resolve(ctx, ResolveInput{Intent: q})
+		if err != nil || r.Status != "no_match" || len(r.Candidates) > 0 || r.Card != nil {
+			t.Fatal(q, r, err)
+		}
+	}
+	r, err := s.Resolve(ctx, ResolveInput{Intent: "cómo configurar respaldo"})
+	if err != nil || r.Card == nil || r.Card.ID != "restore" {
+		t.Fatal(r, err)
+	}
+}

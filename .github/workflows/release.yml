@@ -1,0 +1,67 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+    branches: ['release/v*-rc.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing v* tag to publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Select version
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag=${INPUT_TAG:-${GITHUB_REF_NAME#release/}}
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build and checksum
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go test ./...
+          mkdir dist
+          for target in windows/amd64 linux/amd64 darwin/arm64; do
+            export GOOS=${target%/*} GOARCH=${target#*/}
+            name="memory-cards-$GOOS-$GOARCH"
+            if [[ "$GOOS" == windows ]]; then name+=".exe"; fi
+            go build -trimpath -o "dist/$name" ./cmd/memory-cards
+          done
+          dist/memory-cards-linux-amd64 self-test --json
+          cd dist
+          sha256sum memory-cards-* > checksums.txt
+          sha256sum --check checksums.txt
+      - name: Publish binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          options=()
+          if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
+          if [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
+            if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null; then
+              echo "Release candidate tag already exists" >&2
+              exit 1
+            fi
+          else
+            options+=(--verify-tag)
+          fi
+          gh release create "$TAG" dist/* --target "$(git rev-parse HEAD)" --title "Memory Cards $TAG" --generate-notes "${options[@]}"
