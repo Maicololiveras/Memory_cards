@@ -314,3 +314,23 @@ func TestEditorialPolicyMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestRootBudgetSkipsUnreadableSubgraph(t *testing.T) {
+	ctx := context.Background()
+	s := bank(t)
+	for _, id := range []string{"root", "child"} {
+		if _, err := s.Save(ctx, SaveInput{ID: id, Topic: id, Title: id, Procedure: "Inspect"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Link(ctx, Link{"root", "child", "requires"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec("UPDATE cards SET version='unreadable' WHERE id='child'"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Resolve(ctx, ResolveInput{Intent: "root", Budget: 1})
+	if err != nil || out.Status != "budget_exceeded" || out.Card != nil || len(out.Missing) != 1 || out.Missing[0] != "root" {
+		t.Fatal(out, err)
+	}
+}
