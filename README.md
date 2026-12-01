@@ -55,6 +55,8 @@ Para conectar dos tarjetas existentes, envía este JSON por stdin a `memory-card
 {"source":"diagnosticar-comando","target":"seguir-binding","relation":"requires"}
 ```
 
+La creación de enlaces y el bloqueo de ciclos se realizan exclusivamente mediante `memory_link_cards` (CLI `link`).
+
 La flecha conceptual va del origen al destino para `requires` y `extends`. El panel lateral distingue ambos sentidos. `related` expresa una asociación simétrica. El resolver expande los enlaces dirigidos en la misma lectura consistente del banco.
 
 ## Conectar un agente
