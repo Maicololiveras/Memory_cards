@@ -76,3 +76,9 @@ Al seleccionar la raíz, una lectura trae su cuerpo y comprueba las dos direccio
 | ConnectedResolve, árbol de 64 tarjetas | 1,391 / 1,881 | 1,431 / 1,670 |
 
 Una corrida Linux amd64, 100 muestras por escenario, mismo arnés y equipo. Los percentiles pueden variar entre corridas.
+
+## Decisor por evidencia de activación
+
+El 55 % descrito en la calibración anterior corresponde a f992cca. El nuevo decisor conserva el orden BM25 y compara la cobertura de tokens en títulos y frases de activación, incluidas las variantes del tema que coinciden dentro del alcance. Si un rival activa términos adicionales con evidencia suficiente, el agente recibe candidatos. Cuando la cobertura coincide se consulta un margen secundario del 20 %. El conjunto versionado conserva 25/25 en primera posición, entre tres y en selección automática, 3/3 abstenciones, 2/2 ambigüedades y 0/4 requisitos omitidos. Las pruebas de borde usan intenciones distintas del corpus. La generalización a sesiones de agentes sigue pendiente de evaluación.
+
+En la comparación de cobertura, las tildes españolas compuestas y descompuestas se normalizan antes de separar palabras. Un rival con un único término coincidente y menos del 20 % del BM25 del líder se descarta como ruido.

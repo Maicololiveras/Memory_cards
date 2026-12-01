@@ -36,7 +36,6 @@ var words = regexp.MustCompile(`(--)?[\pL\pN_]+([.-][\pL\pN_]+)*`)
 var stop = strings.Fields("el la los las de del en y o un una para por con al es se me que qué como cómo no está esta the a of in to and")
 
 const minScore = 0.000001
-const minMargin = 0.55
 const maxDepth = 8
 
 func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error) {
@@ -47,17 +46,19 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 	if in.Budget == 0 {
 		in.Budget = 4000
 	}
-	raw := words.FindAllString(strings.ToLower(in.Intent), -1)
+	raw := words.FindAllString(foldSpanish(in.Intent), -1)
 	if len(raw) == 0 || len(raw) > 64 {
 		return out, errors.New("intent requires 1 to 64 terms")
 	}
 	terms := []string{}
+	intentTokens := []string{}
 	seen := map[string]bool{}
 	for _, w := range stop {
 		seen[w] = true
 	}
 	for _, w := range raw {
 		if !seen[w] {
+			intentTokens = append(intentTokens, w)
 			terms = append(terms, `"`+w+`"`)
 			seen[w] = true
 		}
@@ -71,9 +72,9 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `WITH hits AS MATERIALIZED (
- SELECT c.topic,bm25(cards_fts,6,8,1) score FROM cards_fts JOIN cards c ON c.rowid=cards_fts.rowid
+ SELECT c.topic,c.title,c.triggers,bm25(cards_fts,6,8,1) score FROM cards_fts JOIN cards c ON c.rowid=cards_fts.rowid
  WHERE cards_fts MATCH ? AND c.status='published' AND c.project IN ('',?)
- ) SELECT c.id,c.title,c.version,-min(h.score)
+ ) SELECT c.id,c.title,c.version,-min(h.score),c.title || ' ' || c.triggers || ' ' || group_concat(h.title || ' ' || h.triggers,' ')
  FROM hits h JOIN cards c ON c.topic=h.topic
  WHERE c.status='published' AND (c.project=? OR (c.project='' AND NOT EXISTS(
  SELECT 1 FROM cards p WHERE p.topic=c.topic AND p.project=? AND p.project<>'' AND p.status='published')))
@@ -82,15 +83,15 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 		return out, err
 	}
 	defer rows.Close()
-	scores := []float64{}
+	ranked := []decisionCandidate{}
 	for rows.Next() {
 		var m Match
-		var score float64
-		if err = rows.Scan(&m.ID, &m.Title, &m.Version, &score); err != nil {
+		var candidate decisionCandidate
+		if err = rows.Scan(&m.ID, &m.Title, &m.Version, &candidate.score, &candidate.activation); err != nil {
 			return out, err
 		}
-		if score >= minScore {
-			scores = append(scores, score)
+		if candidate.score >= minScore {
+			ranked = append(ranked, candidate)
 			out.Candidates = append(out.Candidates, m)
 		}
 	}
@@ -98,11 +99,8 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 		return out, err
 	}
 	rows.Close()
-	if len(scores) == 0 {
-		return out, nil
-	}
-	if len(scores) > 1 && (scores[0]-scores[1])/scores[0] < minMargin {
-		out.Status = "candidates"
+	out.Status = decideResolution(intentTokens, ranked)
+	if out.Status != "resolved" {
 		return out, nil
 	}
 	rootID := out.Candidates[0].ID
