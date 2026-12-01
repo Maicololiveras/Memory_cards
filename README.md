@@ -4,6 +4,20 @@
 
 Memoria procedimental local para agentes y herramientas de desarrollo. Guarda procedimientos por tema, recupera una versión específica y resuelve consultas en lenguaje natural con SQLite FTS5. Un solo ejecutable expone el mismo núcleo mediante **MCP por stdio** y **CLI con JSON**.
 
+## Instalar un ejecutable
+
+Descarga el binario de tu plataforma y `checksums.txt` de la **misma versión** en [GitHub Releases](https://github.com/Maicololiveras/Memory_cards/releases).
+
+| Plataforma | Archivo |
+| --- | --- |
+| Windows x64 | `memory-cards-windows-amd64.exe` |
+| Linux x64 | `memory-cards-linux-amd64` |
+| macOS Apple Silicon | `memory-cards-darwin-arm64` |
+
+Compara el hash del archivo con su línea en `checksums.txt`. En PowerShell usa `Get-FileHash .\memory-cards-windows-amd64.exe -Algorithm SHA256`. En Linux o macOS usa `shasum -a 256 <archivo>`. En Unix aplica `chmod +x <archivo>`. Ejecuta el binario con `self-test --json` y comprueba que devuelve `"passed": true`.
+
+Para publicar una versión, sube un tag como `v1.0.0` o ejecuta **Release** manualmente indicando un tag existente. Una rama como `release/v1.0.0-rc.1` publica una versión candidata para revisión.
+
 ## Compilar y probar
 
 Desde la raíz del repositorio, con Go 1.25 o superior:

@@ -33,7 +33,13 @@ type Resolution struct {
 
 // Keep dotted identifiers and long options intact on both sides of FTS MATCH.
 var words = regexp.MustCompile(`(--)?[\pL\pN_]+([.-][\pL\pN_]+)*`)
-var stop = strings.Fields("el la los las de del en y o un una para por con al es se me que qué como cómo no está esta the a of in to and")
+var stop = func() map[string]bool {
+	result := map[string]bool{}
+	for _, word := range strings.Fields("el la los las de del en y o un una para por con al es se me que como cuando no esta the a of in to and hacer evitar definir separar poner usar tener configurar") {
+		result[word] = true
+	}
+	return result
+}()
 
 const minScore = 0.000001
 const maxDepth = 8
@@ -53,11 +59,9 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 	terms := []string{}
 	intentTokens := []string{}
 	seen := map[string]bool{}
-	for _, w := range stop {
-		seen[w] = true
-	}
+
 	for _, w := range raw {
-		if !seen[w] {
+		if !stop[w] && !seen[w] {
 			intentTokens = append(intentTokens, w)
 			terms = append(terms, `"`+w+`"`)
 			seen[w] = true
@@ -100,6 +104,9 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 	}
 	rows.Close()
 	out.Status = decideResolution(intentTokens, ranked)
+	if out.Status == "no_match" {
+		out.Candidates = nil
+	}
 	if out.Status != "resolved" {
 		return out, nil
 	}
