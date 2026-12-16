@@ -1,0 +1,27 @@
+{
+  "name": "memory-cards",
+  "version": "0.2.0",
+  "description": "Zero-dependency Gentle Shell extension & deterministic procedural brain: single master skill, skills vault indexer, personal/project architecture plane, and RAG-less knowledge packs.",
+  "type": "module",
+  "bin": {
+    "memory-cards-ext": "./bin/memory-cards-ext.mjs"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/memory-cards.ts"
+    ],
+    "skills": [
+      "./skills/memory-cards"
+    ]
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "bench": "node bench/ab-skills-vs-memory-cards.mjs",
+    "catalog": "node bin/memory-cards-ext.mjs catalog"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
