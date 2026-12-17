@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="100%" role="img" aria-label="Comparación animada: Skills sueltas vs Memory Cards v0.2.0 en Gentle Shell">
+  <defs>
+    <radialGradient id="bgFlow" cx="50%" cy="45%" r="72%">
+      <stop offset="0%" stop-color="#112f3d"/>
+      <stop offset="65%" stop-color="#0a1e28"/>
+      <stop offset="100%" stop-color="#06131a"/>
+    </radialGradient>
+    <linearGradient id="goldTrail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#48e5d8"/>
+      <stop offset="55%" stop-color="#f7c873"/>
+      <stop offset="100%" stop-color="#e89b48"/>
+    </linearGradient>
+    <linearGradient id="warnTrail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c96e4b"/>
+      <stop offset="100%" stop-color="#e59a68"/>
+    </linearGradient>
+    <linearGradient id="cardPaper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2e4c8"/>
+      <stop offset="100%" stop-color="#e2cfa9"/>
+    </linearGradient>
+    <filter id="glowCyan" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="glowGold" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .serif-title { font: 700 22px Georgia, 'Times New Roman', serif; fill: #efe4cc; letter-spacing: 0.01em; }
+      .serif-sub { font: 400 12.5px Georgia, 'Times New Roman', serif; fill: #b4c2c4; }
+      .lane-label { font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.11em; }
+      .node-title { font: 700 13px Georgia, 'Times New Roman', serif; fill: #efe4cc; }
+      .node-dark { font: 700 12.5px Georgia, 'Times New Roman', serif; fill: #152b34; }
+      .mono-light { font: 500 10.8px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #b7c8cb; }
+      .mono-dark { font: 600 10.2px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #3b4f56; }
+      .flow-warn { stroke: url(#warnTrail); stroke-width: 2.2; stroke-dasharray: 6 6; fill: none; animation: dashMove 1.8s linear infinite; }
+      .flow-neural { stroke: url(#goldTrail); stroke-width: 2.8; stroke-dasharray: 10 6; fill: none; animation: dashMove 1.05s linear infinite; }
+      .flow-aura { stroke: #f7c873; stroke-width: 6; opacity: 0.16; fill: none; }
+      .breathe { animation: breathe 2.6s ease-in-out infinite; }
+      @keyframes dashMove { to { stroke-dashoffset: -32; } }
+      @keyframes breathe { 0%, 100% { opacity: 0.78; } 50% { opacity: 1; } }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="960" height="400" rx="16" fill="url(#bgFlow)" stroke="#1f414f" stroke-width="1.5"/>
+
+  <!-- Subtle ambient neural dots -->
+  <circle cx="88" cy="36" r="1.5" fill="#48e5d8" opacity="0.45"/>
+  <circle cx="890" cy="48" r="1.8" fill="#f7c873" opacity="0.45"/>
+  <circle cx="912" cy="366" r="1.5" fill="#48e5d8" opacity="0.35"/>
+
+  <!-- Header -->
+  <text x="30" y="40" class="serif-title">Memory Cards v0.2.0 · Flujo en Runtime</text>
+  <text x="30" y="61" class="serif-sub">Benchmark reproducible en Gentle Shell · 4 skills de diseño (~47 KB + 284 archivos auxiliares · sesión mixta de 8 turnos)</text>
+
+  <!-- ==================== BEFORE LANE ==================== -->
+  <rect x="26" y="80" width="908" height="122" rx="12" fill="#0d1c24" stroke="#4d322b" stroke-width="1.2"/>
+  <text x="44" y="102" class="lane-label" fill="#e09169">ANTES · SKILLS SUELTAS EN AUTOLOAD</text>
+
+  <!-- Stacked overloaded cards -->
+  <g transform="translate(44, 114)">
+    <rect x="6" y="6" width="176" height="66" rx="7" fill="#c9b491" opacity="0.45"/>
+    <rect x="3" y="3" width="176" height="66" rx="7" fill="#d9c5a2" opacity="0.72"/>
+    <path d="M 118 0 L 166 0 Q 174 0 174 8 L 174 12 L 112 12 L 112 6 Q 112 0 118 0 Z" fill="#c96e4b"/>
+    <rect x="0" y="8" width="176" height="64" rx="7" fill="url(#cardPaper)" stroke="#c96e4b" stroke-width="1.2"/>
+    <text x="14" y="32" class="node-dark">4 Skills en Autoload</text>
+    <line x1="14" y1="41" x2="160" y2="41" stroke="#a6977b" stroke-width="1"/>
+    <text x="14" y="57" class="mono-dark">47,489 B + 284 archivos</text>
+  </g>
+
+  <path d="M 228 152 C 254 152, 260 152, 286 152" class="flow-warn"/>
+  <polygon points="286,147 296,152 286,157" fill="#e09169"/>
+
+  <rect x="298" y="118" width="222" height="68" rx="9" fill="#13242d" stroke="#854b38" stroke-width="1.2"/>
+  <text x="314" y="144" class="node-title">&lt;available_skills&gt; inflado</text>
+  <text x="314" y="164" class="mono-light">Carga fija en cada turno aunque</text>
+  <text x="314" y="178" class="mono-light">la tarea no sea de diseño</text>
+
+  <path d="M 520 152 C 546 152, 552 152, 578 152" class="flow-warn"/>
+  <polygon points="578,147 588,152 578,157" fill="#e09169"/>
+
+  <rect x="590" y="118" width="326" height="68" rx="9" fill="#231919" stroke="#c96e4b" stroke-width="1.4"/>
+  <text x="608" y="145" class="node-title" fill="#f5b895">59,329 B · ~14,832 tokens / sesión</text>
+  <text x="608" y="166" class="mono-light">Alto overhead fijo + ruido en contexto</text>
+
+  <!-- ==================== AFTER LANE ==================== -->
+  <rect x="26" y="218" width="908" height="156" rx="12" fill="#0b232e" stroke="#2c6970" stroke-width="1.5"/>
+  <text x="44" y="241" class="lane-label" fill="#5ce0d4">DESPUÉS · MEMORY CARDS v0.2.0 (INTERCEPCIÓN EN RUNTIME)</text>
+
+  <!-- Node 1: before_agent_start -->
+  <rect x="44" y="260" width="170" height="86" rx="10" fill="#102c38" stroke="#48e5d8" stroke-width="1.4"/>
+  <text x="58" y="284" class="node-title">before_agent_start</text>
+  <text x="58" y="303" class="mono-light">manifest.json delta</text>
+  <text x="58" y="321" class="mono-light" fill="#5ce0d4">fast-path &lt; 5 ms</text>
+  <text x="58" y="337" class="mono-light" fill="#f7c873">0 subprocesos MCP</text>
+
+  <!-- Glowing curved neural filament 1 -->
+  <path d="M 214 303 C 232 292, 240 314, 258 303" class="flow-aura"/>
+  <path d="M 214 303 C 232 292, 240 314, 258 303" class="flow-neural" filter="url(#glowCyan)"/>
+  <polygon points="256,298 266,303 256,308" fill="#f7c873"/>
+
+  <!-- Node 2: Single Parchment Index Card -->
+  <g transform="translate(268, 256)">
+    <path d="M 118 0 L 172 0 Q 180 0 180 8 L 180 12 L 112 12 L 112 6 Q 112 0 118 0 Z" fill="#2f9e99"/>
+    <rect x="0" y="9" width="184" height="80" rx="8" fill="url(#cardPaper)" stroke="#5ce0d4" stroke-width="1.4"/>
+    <text x="14" y="31" class="node-dark">1 Skill en Registry</text>
+    <line x1="14" y1="39" x2="170" y2="39" stroke="#a6977b" stroke-width="1"/>
+    <text x="14" y="56" class="mono-dark">memory-cards (897 B)</text>
+    <text x="14" y="72" class="mono-dark">284 archivos en Vault</text>
+  </g>
+
+  <!-- Glowing curved neural filament 2 -->
+  <path d="M 452 303 C 470 292, 478 314, 496 303" class="flow-aura"/>
+  <path d="M 452 303 C 470 292, 478 314, 496 303" class="flow-neural" filter="url(#glowGold)"/>
+  <polygon points="494,298 504,303 494,308" fill="#f7c873"/>
+
+  <!-- Node 3: Neural Core BM25 + DAG -->
+  <rect x="506" y="260" width="172" height="86" rx="10" fill="#102c38" stroke="#f7c873" stroke-width="1.6"/>
+  <circle cx="656" cy="278" r="5" fill="#f7c873" filter="url(#glowGold)" class="breathe"/>
+  <circle cx="642" cy="285" r="3" fill="#48e5d8" filter="url(#glowCyan)"/>
+  <text x="520" y="284" class="node-title">Motor BM25 + DAG</text>
+  <text x="520" y="303" class="mono-light">Tope &lt;= 4,000 B</text>
+  <text x="520" y="321" class="mono-light">Top-1: 4/4 · Abst: 4/4</text>
+  <text x="520" y="337" class="mono-light" fill="#7ec495">Caché por mtimeMs</text>
+
+  <!-- Glowing curved neural filament 3 -->
+  <path d="M 678 303 C 696 292, 704 314, 722 303" class="flow-aura"/>
+  <path d="M 678 303 C 696 292, 704 314, 722 303" class="flow-neural" filter="url(#glowGold)"/>
+  <polygon points="720,298 730,303 720,308" fill="#f7c873"/>
+
+  <!-- Node 4: Stylized Agent Terminal + Savings -->
+  <g transform="translate(732, 256)">
+    <rect x="0" y="4" width="184" height="88" rx="10" fill="#0f313b" stroke="#5ce0d4" stroke-width="2" class="breathe"/>
+    <!-- Mini agent eye-laptop icon -->
+    <g transform="translate(132, 13)">
+      <rect x="4" y="0" width="34" height="22" rx="3" fill="#081a22" stroke="#f7c873" stroke-width="1.2"/>
+      <path d="M 11 11 Q 21 4 31 11 Q 21 18 11 11 Z" fill="none" stroke="#efe4cc" stroke-width="1.2"/>
+      <circle cx="21" cy="11" r="2.2" fill="#5ce0d4"/>
+      <polygon points="0,24 42,24 38,29 4,29" fill="#c99552" opacity="0.85"/>
+    </g>
+    <text x="14" y="31" class="node-title" fill="#5ce0d4">-76.0% contexto</text>
+    <text x="14" y="54" class="mono-light" fill="#efe4cc">14,229 B (~3,557 tok)</text>
+    <text x="14" y="71" class="mono-light">Solo la tarjeta exacta</text>
+    <text x="14" y="85" class="mono-light" fill="#7ec495">Rutas a scripts intactas</text>
+  </g>
+</svg>

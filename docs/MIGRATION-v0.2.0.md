@@ -1,5 +1,9 @@
 # Memory Cards v0.2.0 — Gentle Shell Extension & Three-Plane Brain
 
+> Para diagramas animados, flujos Mermaid y ejemplos paso a paso con salidas reales, consulta [`docs/HOW-IT-WORKS.md`](./HOW-IT-WORKS.md).
+
+![Arquitectura animada de los tres planos de Memory Cards v0.2.0](../assets/three-planes-architecture.svg)
+
 ## What v0.2.0 adds on top of `v0.1.0`
 
 1. **Native Gentle Shell Extension (`extensions/memory-cards.ts`) + Runtime `skill-registry` Interception**
@@ -23,4 +27,4 @@
    - `export-pack --pack whatsapp-ventas --out whatsapp-ventas.mcpack.json` produces a portable brain for dedicated agents.
    - `validate-pack --file whatsapp-ventas.mcpack.json` verifies schema, `<= 4,000 B` per-card budgets, link referential integrity, DAG acyclicity on `requires`/`extends`, and checksum before mounting via `mount-pack`.
 6. **Reproducible A/B Benchmark**
-   - Run `npm run bench` to compare Direct Skills vs. Memory Cards on the 4-design-skill (~47 KB `SKILL.md` + 284 auxiliary files) fixture.
+   - Run `npm run bench` to compare Direct Skills vs. Memory Cards on the 4-design-skill (~47 KB `SKILL.md` + 284 auxiliary files) fixture (76.0% context savings, 4/4 Top-1 accuracy, 4/4 abstention).

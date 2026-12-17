@@ -1,0 +1,305 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" width="100%" role="img" aria-label="Simulación animada 3D: el agente hace una consulta, el cerebro de Memory Cards procesa con sinapsis eléctricas y entrega la tarjeta exacta">
+  <defs>
+    <!-- Deep petrol-teal backdrop matching portada -->
+    <radialGradient id="heroBg" cx="50%" cy="48%" r="68%">
+      <stop offset="0%" stop-color="#133847"/>
+      <stop offset="52%" stop-color="#0a1f29"/>
+      <stop offset="100%" stop-color="#051117"/>
+    </radialGradient>
+
+    <!-- 3D Brain volumetric glows -->
+    <radialGradient id="brainCoreGlow" cx="52%" cy="54%" r="48%">
+      <stop offset="0%" stop-color="#ffcf75" stop-opacity="0.88"/>
+      <stop offset="38%" stop-color="#f09b42" stop-opacity="0.38"/>
+      <stop offset="72%" stop-color="#3cd8cc" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0a1f29" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="brainShell3D" cx="38%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#6ff2e6" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#1b6b78" stop-opacity="0.46"/>
+      <stop offset="85%" stop-color="#0c2e3b" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#061922" stop-opacity="0.95"/>
+    </radialGradient>
+
+    <linearGradient id="brainRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7af5ea"/>
+      <stop offset="48%" stop-color="#36b8be"/>
+      <stop offset="100%" stop-color="#f7c46c"/>
+    </linearGradient>
+
+    <linearGradient id="synapseBeam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#48e5d8"/>
+      <stop offset="55%" stop-color="#f7c873"/>
+      <stop offset="100%" stop-color="#e8943c"/>
+    </linearGradient>
+
+    <linearGradient id="cardPaperHero" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6ead2"/>
+      <stop offset="100%" stop-color="#e3cfa9"/>
+    </linearGradient>
+
+    <filter id="glowStrong" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="glowSoft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.6" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <style>
+      .serif-h { font: 700 21px Georgia, 'Times New Roman', serif; fill: #efe4cc; letter-spacing: 0.01em; }
+      .serif-sub { font: 400 12.2px Georgia, 'Times New Roman', serif; fill: #b4c3c6; }
+      .step-tag { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.1em; }
+      .card-title { font: 700 14.5px Georgia, 'Times New Roman', serif; fill: #142a33; }
+      .card-mono { font: 600 10.4px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #3b5058; }
+      .ui-mono { font: 500 10.8px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #c6d6d9; }
+      .prompt-text { font: 600 11.2px Georgia, 'Times New Roman', serif; fill: #efe4cc; }
+
+      /* Synchronized 6s simulation cycle */
+      .query-bubble { animation: queryPhase 6s ease-in-out infinite; }
+      .beam-in { stroke: url(#synapseBeam); stroke-width: 2.8; stroke-dasharray: 12 10; fill: none; animation: beamInFlow 1.1s linear infinite, inPhase 6s ease-in-out infinite; }
+      .beam-out { stroke: url(#synapseBeam); stroke-width: 3; stroke-dasharray: 12 8; fill: none; animation: beamOutFlow 0.95s linear infinite, outPhase 6s ease-in-out infinite; }
+      .aura-line { stroke: #f7c873; stroke-width: 8; opacity: 0.14; fill: none; }
+
+      /* 3D Brain thinking + electric surges */
+      .brain-float { animation: brainFloat 4.2s ease-in-out infinite; transform-origin: 485px 225px; }
+      .core-pulse { animation: coreThink 6s ease-in-out infinite; transform-origin: 485px 225px; }
+      .elec-fast { stroke: #7cf7ec; stroke-width: 2; stroke-linecap: round; fill: none; stroke-dasharray: 18 36; animation: sparkFast 1.3s linear infinite, thinkIntensity 6s ease-in-out infinite; }
+      .elec-gold { stroke: #ffd27d; stroke-width: 2.3; stroke-linecap: round; fill: none; stroke-dasharray: 22 30; animation: sparkGold 1.05s linear infinite, thinkIntensity 6s ease-in-out infinite; }
+      .orbit-ring { fill: none; stroke: #48e5d8; stroke-width: 0.9; stroke-dasharray: 4 7; opacity: 0.32; animation: orbitSpin 14s linear infinite; }
+
+      /* Synaptic nodes */
+      .n1 { animation: nodeSpark 1.6s ease-in-out infinite; }
+      .n2 { animation: nodeSpark 1.9s ease-in-out 0.35s infinite; }
+      .n3 { animation: nodeSpark 1.4s ease-in-out 0.7s infinite; }
+      .n4 { animation: nodeSpark 2.1s ease-in-out 1.0s infinite; }
+
+      /* Delivered card glides out of brain */
+      .card-deliver { animation: cardDeliver 6s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-origin: 785px 225px; }
+      .think-pill { animation: thinkPill 6s ease-in-out infinite; }
+
+      @keyframes brainFloat {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes coreThink {
+        0%, 18% { opacity: 0.45; transform: scale(0.95); }
+        38%, 60% { opacity: 1; transform: scale(1.07); }
+        82%, 100% { opacity: 0.55; transform: scale(0.97); }
+      }
+      @keyframes thinkIntensity {
+        0%, 15% { opacity: 0.25; }
+        32%, 64% { opacity: 1; }
+        85%, 100% { opacity: 0.3; }
+      }
+      @keyframes sparkFast { to { stroke-dashoffset: -108; } }
+      @keyframes sparkGold { to { stroke-dashoffset: -104; } }
+      @keyframes orbitSpin { to { stroke-dashoffset: -66; } }
+      @keyframes beamInFlow { to { stroke-dashoffset: -44; } }
+      @keyframes beamOutFlow { to { stroke-dashoffset: -40; } }
+      @keyframes nodeSpark {
+        0%, 100% { opacity: 0.35; }
+        50% { opacity: 1; }
+      }
+      @keyframes queryPhase {
+        0%, 100% { opacity: 0.78; }
+        12%, 34% { opacity: 1; }
+      }
+      @keyframes inPhase {
+        0%, 8% { opacity: 0.35; }
+        18%, 42% { opacity: 1; }
+        60%, 100% { opacity: 0.35; }
+      }
+      @keyframes outPhase {
+        0%, 48% { opacity: 0.2; }
+        60%, 90% { opacity: 1; }
+        100% { opacity: 0.25; }
+      }
+      @keyframes cardDeliver {
+        0%, 46% { opacity: 0.32; transform: translate(-22px, 4px) scale(0.94); }
+        62%, 88% { opacity: 1; transform: translate(0px, 0px) scale(1); }
+        100% { opacity: 0.38; transform: translate(-14px, 3px) scale(0.95); }
+      }
+      @keyframes thinkPill {
+        0%, 20% { opacity: 0.55; }
+        35%, 65% { opacity: 1; }
+        85%, 100% { opacity: 0.6; }
+      }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="980" height="420" rx="16" fill="url(#heroBg)" stroke="#1f4452" stroke-width="1.5"/>
+
+  <!-- Subtle starry neural dust -->
+  <circle cx="96" cy="52" r="1.4" fill="#48e5d8" opacity="0.45"/>
+  <circle cx="320" cy="86" r="1.6" fill="#f7c873" opacity="0.4"/>
+  <circle cx="655" cy="78" r="1.5" fill="#48e5d8" opacity="0.45"/>
+  <circle cx="910" cy="58" r="1.7" fill="#f7c873" opacity="0.4"/>
+  <circle cx="928" cy="368" r="1.4" fill="#48e5d8" opacity="0.35"/>
+
+  <!-- Header -->
+  <text x="30" y="38" class="serif-h">Cómo piensa Memory Cards · De la consulta a la tarjeta exacta</text>
+  <text x="30" y="59" class="serif-sub">1) El agente pide contexto · 2) El núcleo 3D evalúa BM25 + DAG sin cargar skills sueltas · 3) Entrega solo la card necesaria (&lt;= 4 KB)</text>
+
+  <!-- ==================== STEP 1: AGENT REQUEST (LEFT) ==================== -->
+  <g transform="translate(30, 96)">
+    <text x="0" y="12" class="step-tag" fill="#5ce0d4">1 · AGENTE CONSULTA</text>
+
+    <!-- Query speech bubble -->
+    <g class="query-bubble">
+      <rect x="0" y="24" width="218" height="72" rx="10" fill="#0f2d39" stroke="#48e5d8" stroke-width="1.4"/>
+      <text x="14" y="47" class="prompt-text">"Necesito reglas de</text>
+      <text x="14" y="64" class="prompt-text">tipografía y layout editorial"</text>
+      <text x="14" y="83" class="ui-mono" fill="#f7c873">memory_cards_resolve(...)</text>
+      <polygon points="88,96 98,108 108,96" fill="#0f2d39" stroke="#48e5d8" stroke-width="1.2"/>
+      <line x1="89" y1="96" x2="107" y2="96" stroke="#0f2d39" stroke-width="2.4"/>
+    </g>
+
+    <!-- Stylized Agent Eye-Laptop matching portada -->
+    <g transform="translate(36, 118)">
+      <rect x="16" y="0" width="110" height="72" rx="7" fill="#091d26" stroke="#48e5d8" stroke-width="1.8"/>
+      <rect x="23" y="7" width="96" height="58" rx="4" fill="#06141b" stroke="#225563" stroke-width="1"/>
+      <!-- Glowing Eye -->
+      <path d="M 42 36 Q 71 16 100 36 Q 71 56 42 36 Z" fill="none" stroke="#efe4cc" stroke-width="2.1" filter="url(#glowSoft)"/>
+      <circle cx="71" cy="36" r="7.5" fill="#48e5d8" filter="url(#glowSoft)"/>
+      <circle cx="71" cy="36" r="3" fill="#06141b"/>
+      <!-- Metallic base -->
+      <polygon points="4,75 138,75 126,90 16,90" fill="#c79555" stroke="#f7c873" stroke-width="1"/>
+      <line x1="28" y1="81" x2="114" y2="81" stroke="#3a2916" stroke-width="2" stroke-dasharray="6 4"/>
+    </g>
+
+    <text x="26" y="236" class="ui-mono" fill="#efe4cc">Agente en Gentle Shell</text>
+    <text x="20" y="253" class="ui-mono">Solo 1 skill activa (897 B)</text>
+  </g>
+
+  <!-- ==================== INCOMING NEURAL BEAM ==================== -->
+  <path d="M 248 156 C 292 156, 304 205, 358 205" class="aura-line"/>
+  <path d="M 248 156 C 292 156, 304 205, 358 205" class="beam-in" filter="url(#glowSoft)"/>
+  <polygon points="355,200 366,205 355,210" fill="#f7c873"/>
+
+  <!-- ==================== STEP 2: 3D BIOLUMINESCENT BRAIN (CENTER) ==================== -->
+  <g class="brain-float">
+    <!-- 3D holographic orbital rings -->
+    <ellipse cx="485" cy="218" rx="146" ry="44" transform="rotate(-14 485 218)" class="orbit-ring"/>
+    <ellipse cx="485" cy="218" rx="134" ry="38" transform="rotate(16 485 218)" class="orbit-ring" style="stroke:#f7c873;opacity:0.25;"/>
+
+    <!-- Ambient volumetric 3D halo -->
+    <ellipse cx="485" cy="216" rx="132" ry="108" fill="url(#brainCoreGlow)" class="core-pulse"/>
+
+    <!-- Back 3D hemisphere shadow for sculptural depth -->
+    <path d="M 412 158 C 430 116, 495 104, 544 126 C 588 144, 608 186, 594 232 C 584 264, 554 282, 520 278 C 495 276, 464 266, 434 258 C 392 246, 384 198, 412 158 Z"
+          fill="#07212b" stroke="#257582" stroke-width="1.2" opacity="0.85" transform="translate(8, 7)"/>
+
+    <!-- Main 3D Cortical Shell (sculpted brain silhouette matching portada) -->
+    <path d="M 384 218
+             C 374 192, 382 156, 408 136
+             C 424 114, 460 104, 494 110
+             C 528 106, 566 120, 586 148
+             C 608 172, 610 212, 592 240
+             C 582 258, 560 268, 538 266
+             C 526 278, 504 280, 488 272
+             C 470 274, 448 266, 432 254
+             C 402 252, 388 236, 384 218 Z"
+          fill="url(#brainShell3D)" stroke="url(#brainRim)" stroke-width="2.2" filter="url(#glowSoft)"/>
+
+    <!-- Cerebellum (lower right, textured 3D ridges like portada) -->
+    <path d="M 500 268 C 524 264, 560 264, 574 284 C 580 302, 556 320, 524 316 C 504 314, 494 298, 496 280 Z"
+          fill="#0d2f3c" stroke="#d99a54" stroke-width="1.6" opacity="0.92"/>
+    <path d="M 505 282 Q 536 276 566 286 M 504 294 Q 536 288 564 298 M 510 306 Q 536 302 556 309"
+          fill="none" stroke="#f7c873" stroke-width="1" opacity="0.62"/>
+
+    <!-- Brainstem (golden-teal filament downward) -->
+    <path d="M 468 268 C 476 292, 480 318, 476 342 L 494 342 C 494 318, 498 294, 506 272 Z"
+          fill="#0d2f3c" stroke="url(#brainRim)" stroke-width="1.4" opacity="0.88"/>
+    <path d="M 480 270 Q 485 304 484 338" fill="none" stroke="#f7c873" stroke-width="1.6" opacity="0.75"/>
+
+    <!-- Cortical gyri / 3D folds (subtle teal depth curves) -->
+    <g fill="none" stroke="#5ce0d4" stroke-width="1.35" opacity="0.58" stroke-linecap="round">
+      <path d="M 412 160 C 426 142, 456 140, 470 158 C 482 142, 514 138, 532 154"/>
+      <path d="M 398 196 C 418 182, 444 188, 456 206 C 476 190, 510 186, 532 204"/>
+      <path d="M 420 232 C 446 218, 474 226, 496 242 C 518 228, 548 226, 570 242"/>
+      <path d="M 538 148 C 562 150, 582 170, 582 194 C 568 208, 550 212, 536 204"/>
+      <path d="M 466 122 C 484 132, 492 152, 486 172"/>
+    </g>
+
+    <!-- Live Electric Current / Synaptic Thinking Arcs -->
+    <g filter="url(#glowStrong)">
+      <!-- Golden main neural arteries -->
+      <path d="M 404 204 C 436 196, 464 214, 492 200 C 524 184, 556 192, 588 182" class="elec-gold"/>
+      <path d="M 426 148 C 454 170, 476 198, 492 224 C 512 246, 550 246, 582 232" class="elec-gold"/>
+      <path d="M 484 324 C 488 286, 492 244, 516 202 C 534 170, 554 148, 574 144" class="elec-gold"/>
+      <!-- Cyan high-speed electric sparks -->
+      <path d="M 396 184 C 428 164, 468 158, 502 174 C 532 188, 560 174, 584 160" class="elec-fast"/>
+      <path d="M 412 236 C 446 246, 480 230, 514 236 C 546 242, 568 224, 592 206" class="elec-fast"/>
+      <path d="M 446 122 C 470 146, 480 184, 466 218 C 456 240, 434 248, 412 242" class="elec-fast"/>
+    </g>
+
+    <!-- Glowing Synaptic Nodes -->
+    <g filter="url(#glowStrong)">
+      <circle cx="492" cy="200" r="5.5" fill="#fff2cf" class="n1"/>
+      <circle cx="446" cy="176" r="4" fill="#7cf7ec" class="n2"/>
+      <circle cx="532" cy="186" r="4.5" fill="#ffd27d" class="n3"/>
+      <circle cx="470" cy="232" r="4.2" fill="#ffd27d" class="n4"/>
+      <circle cx="556" cy="224" r="3.8" fill="#7cf7ec" class="n1"/>
+      <circle cx="420" cy="208" r="3.5" fill="#7cf7ec" class="n3"/>
+      <circle cx="516" cy="144" r="3.6" fill="#ffd27d" class="n2"/>
+      <circle cx="574" cy="174" r="3.4" fill="#fff2cf" class="n4"/>
+    </g>
+  </g>
+
+  <!-- Thinking status pill below brain -->
+  <g transform="translate(362, 360)" class="think-pill">
+    <rect x="0" y="0" width="246" height="32" rx="16" fill="#0d2a36" stroke="#f7c873" stroke-width="1.4"/>
+    <circle cx="20" cy="16" r="4.5" fill="#48e5d8" filter="url(#glowSoft)"/>
+    <text x="34" y="20" class="step-tag" fill="#efe4cc">PENSANDO · BM25 + DAG (&lt; 5 ms)</text>
+  </g>
+
+  <!-- ==================== OUTGOING NEURAL BEAM TO CARD ==================== -->
+  <path d="M 598 206 C 642 206, 650 206, 694 206" class="aura-line"/>
+  <path d="M 598 206 C 642 206, 650 206, 694 206" class="beam-out" filter="url(#glowStrong)"/>
+  <polygon points="692,201 703,206 692,211" fill="#f7c873"/>
+
+  <!-- ==================== STEP 3: DELIVERED MEMORY CARD (RIGHT) ==================== -->
+  <g transform="translate(706, 96)">
+    <text x="0" y="12" class="step-tag" fill="#f7c873">3 · CARD ENTREGADA AL AGENTE</text>
+
+    <!-- Animated Parchment Card emerging -->
+    <g class="card-deliver" transform="translate(0, 32)">
+      <!-- Glowing aura behind card -->
+      <rect x="-4" y="16" width="248" height="170" rx="14" fill="#f7c873" opacity="0.12" filter="url(#glowStrong)"/>
+
+      <!-- Colored Folder Tab (Teal, portada motif) -->
+      <path d="M 116 0 L 232 0 Q 240 0 240 8 L 240 20 L 108 20 L 108 8 Q 108 0 116 0 Z" fill="#2f9a97"/>
+      <text x="120" y="14" style="font:700 9.5px ui-monospace,monospace;fill:#f7efe0;letter-spacing:0.08em;">AGENT · TOP-1 MATCH</text>
+
+      <!-- Parchment Index Card Body -->
+      <rect x="0" y="17" width="240" height="162" rx="10" fill="url(#cardPaperHero)" stroke="#f7c873" stroke-width="1.8"/>
+
+      <text x="16" y="44" class="card-title">impeccable-design</text>
+      <text x="16" y="61" class="card-mono" style="fill:#2f7d7a;">§2 Tipografía y Layout Editorial</text>
+      <line x1="16" y1="71" x2="224" y2="71" stroke="#b5a382" stroke-width="1.1"/>
+
+      <!-- Ruled index card lines -->
+      <text x="16" y="91" class="card-mono">• Escala tipográfica + contraste</text>
+      <text x="16" y="109" class="card-mono">• Grid asimétrico sin clones SaaS</text>
+      <text x="16" y="127" class="card-mono">• Scripts en Vault intactos (68)</text>
+      <line x1="16" y1="139" x2="224" y2="139" stroke="#c8b798" stroke-width="1"/>
+
+      <!-- Bottom metrics pill -->
+      <rect x="14" y="148" width="212" height="22" rx="6" fill="#12303c"/>
+      <text x="24" y="163" style="font:700 10px ui-monospace,monospace;fill:#5ce0d4;">✓ 1.8 KB exactos · -76.0% tokens</text>
+    </g>
+
+    <text x="10" y="240" class="ui-mono" fill="#7ec495">Sin ruido de las otras 3 skills</text>
+    <text x="10" y="257" class="ui-mono">0 procesos MCP · 100% local</text>
+  </g>
+</svg>

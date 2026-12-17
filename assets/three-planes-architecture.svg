@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="100%" role="img" aria-label="Arquitectura animada de los tres planos de Memory Cards v0.2.0">
+  <defs>
+    <radialGradient id="bgPlanes" cx="56%" cy="52%" r="65%">
+      <stop offset="0%" stop-color="#133442"/>
+      <stop offset="58%" stop-color="#0a1e28"/>
+      <stop offset="100%" stop-color="#06131a"/>
+    </radialGradient>
+    <linearGradient id="paperCard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3e6cc"/>
+      <stop offset="100%" stop-color="#e3d0ab"/>
+    </linearGradient>
+    <linearGradient id="synapseGold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#48e5d8"/>
+      <stop offset="50%" stop-color="#f7c873"/>
+      <stop offset="100%" stop-color="#e89a46"/>
+    </linearGradient>
+    <filter id="softGlow" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .serif-title { font: 700 22px Georgia, 'Times New Roman', serif; fill: #efe4cc; }
+      .serif-sub { font: 400 12.5px Georgia, 'Times New Roman', serif; fill: #b4c2c4; }
+      .tab-text { font: 700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; fill: #f7efe0; }
+      .card-h { font: 700 14px Georgia, 'Times New Roman', serif; fill: #152b34; }
+      .card-p { font: 500 11.2px system-ui, -apple-system, Segoe UI, sans-serif; fill: #2c4149; }
+      .card-mono { font: 600 10.2px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #465b63; }
+      .core-tag { font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.1em; }
+      .core-h { font: 700 15.5px Georgia, 'Times New Roman', serif; fill: #efe4cc; }
+      .core-mono { font: 500 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #c8d6d8; }
+      .aura { stroke: #f7c873; stroke-width: 7; opacity: 0.14; fill: none; }
+      .trail-1 { stroke: #48e5d8; stroke-width: 2.5; stroke-dasharray: 9 6; fill: none; animation: flowDash 1.2s linear infinite; }
+      .trail-2 { stroke: #f7c873; stroke-width: 2.5; stroke-dasharray: 9 6; fill: none; animation: flowDash 1.4s linear infinite; }
+      .trail-3 { stroke: #7ec495; stroke-width: 2.5; stroke-dasharray: 9 6; fill: none; animation: flowDash 1.6s linear infinite; }
+      .trail-out { stroke: url(#synapseGold); stroke-width: 3; stroke-dasharray: 10 6; fill: none; animation: flowDash 1.0s linear infinite; }
+      .pulse-node { animation: pulseNode 2.4s ease-in-out infinite; }
+      @keyframes flowDash { to { stroke-dashoffset: -30; } }
+      @keyframes pulseNode { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect width="960" height="420" rx="16" fill="url(#bgPlanes)" stroke="#1f414f" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="30" y="40" class="serif-title">Arquitectura de Tres Planos · Separación Estricta</text>
+  <text x="30" y="61" class="serif-sub">Tres tipos de tarjetas con dueño y ciclo de vida independientes, unificadas por un núcleo neuronal determinista (&lt;= 4 KB)</text>
+
+  <!-- ==================== CARD 1: AGENT (TEAL TAB) ==================== -->
+  <g transform="translate(30, 82)">
+    <path d="M 214 0 L 348 0 Q 356 0 356 8 L 356 18 L 206 18 L 206 8 Q 206 0 214 0 Z" fill="#2f9a97"/>
+    <text x="220" y="13" class="tab-text">plane: "agent"</text>
+    <rect x="0" y="15" width="366" height="80" rx="9" fill="url(#paperCard)" stroke="#48e5d8" stroke-width="1.4"/>
+    <text x="16" y="38" class="card-h">1. Skills del Agente + Scripts en Vault</text>
+    <line x1="16" y1="46" x2="348" y2="46" stroke="#b3a181" stroke-width="1"/>
+    <text x="16" y="63" class="card-p">SKILL.md troceado por H2 (&lt;= 2.6 KB) · scripts ejecutables intactos</text>
+    <text x="16" y="81" class="card-mono">~/.memory-cards/skills-vault/&lt;skill&gt;/ · restore-skills</text>
+  </g>
+
+  <!-- ==================== CARD 2: USER_DECISION (TERRACOTTA TAB) ==================== -->
+  <g transform="translate(30, 192)">
+    <path d="M 186 0 L 348 0 Q 356 0 356 8 L 356 18 L 178 18 L 178 8 Q 178 0 186 0 Z" fill="#c97b3e"/>
+    <text x="190" y="13" class="tab-text">plane: "user_decision"</text>
+    <rect x="0" y="15" width="366" height="80" rx="9" fill="url(#paperCard)" stroke="#f0b35a" stroke-width="1.4"/>
+    <text x="16" y="38" class="card-h">2. Decisiones de Persona y Arquitectura</text>
+    <line x1="16" y1="46" x2="348" y2="46" stroke="#b3a181" stroke-width="1"/>
+    <text x="16" y="63" class="card-p">Estándares personales + project-brief precalculado al abrir proyecto</text>
+    <text x="16" y="81" class="card-mono">save-decision · bind-project · session_start</text>
+  </g>
+
+  <!-- ==================== CARD 3: KNOWLEDGE (SAGE GREEN TAB) ==================== -->
+  <g transform="translate(30, 302)">
+    <path d="M 196 0 L 348 0 Q 356 0 356 8 L 356 18 L 188 18 L 188 8 Q 188 0 196 0 Z" fill="#5c8f6e"/>
+    <text x="202" y="13" class="tab-text">plane: "knowledge"</text>
+    <rect x="0" y="15" width="366" height="80" rx="9" fill="url(#paperCard)" stroke="#7ec495" stroke-width="1.4"/>
+    <text x="16" y="38" class="card-h">3. Docs Técnicos sin RAG + Packs Portables</text>
+    <line x1="16" y1="46" x2="348" y2="46" stroke="#b3a181" stroke-width="1"/>
+    <text x="16" y="63" class="card-p">0 embeddings · 0 vector DB · validación DAG + checksum</text>
+    <text x="16" y="81" class="card-mono">ingest-docs · export-pack · validate-pack · .mcpack.json</text>
+  </g>
+
+  <!-- ==================== NEURAL CONVERGENCE TRAILS ==================== -->
+  <path d="M 396 137 C 446 137, 452 210, 502 210" class="aura"/>
+  <path d="M 396 137 C 446 137, 452 210, 502 210" class="trail-1" filter="url(#softGlow)"/>
+
+  <path d="M 396 247 L 502 247" class="aura"/>
+  <path d="M 396 247 L 502 247" class="trail-2" filter="url(#softGlow)"/>
+
+  <path d="M 396 357 C 446 357, 452 284, 502 284" class="aura"/>
+  <path d="M 396 357 C 446 357, 452 284, 502 284" class="trail-3" filter="url(#softGlow)"/>
+
+  <!-- ==================== CENTRAL NEURAL CORE ==================== -->
+  <g transform="translate(504, 150)">
+    <rect x="0" y="0" width="212" height="194" rx="14" fill="#0d2834" stroke="#f7c873" stroke-width="1.8"/>
+    <!-- Decorative neural synapse constellation inside core top-right -->
+    <g opacity="0.9">
+      <path d="M 154 22 Q 174 14 188 28 Q 178 44 160 36 Z" fill="none" stroke="#48e5d8" stroke-width="1.3"/>
+      <line x1="160" y1="36" x2="188" y2="28" stroke="#f7c873" stroke-width="1.1"/>
+      <circle cx="154" cy="22" r="3" fill="#48e5d8" filter="url(#softGlow)"/>
+      <circle cx="188" cy="28" r="3.6" fill="#f7c873" filter="url(#softGlow)" class="pulse-node"/>
+      <circle cx="160" cy="36" r="2.5" fill="#7ec495"/>
+    </g>
+    <text x="18" y="30" class="core-tag" fill="#5ce0d4">NÚCLEO EN PROCESO</text>
+    <text x="18" y="56" class="core-h">Memory Cards Core</text>
+    <line x1="18" y1="68" x2="194" y2="68" stroke="#244f5e" stroke-width="1"/>
+    <text x="18" y="90" class="core-mono">• BM25 (6 / 8 / 1)</text>
+    <text x="18" y="111" class="core-mono">• Evidencia + Issue #5</text>
+    <text x="18" y="132" class="core-mono">• Cierre DAG requires</text>
+    <text x="18" y="153" class="core-mono">• Caché por mtimeMs</text>
+    <text x="18" y="175" class="core-mono" fill="#f7c873">• Presupuesto &lt;= 4 KB</text>
+  </g>
+
+  <!-- ==================== OUTPUT TO AGENT TERMINALS ==================== -->
+  <path d="M 716 247 C 738 247, 742 204, 772 204" class="aura"/>
+  <path d="M 716 247 C 738 247, 742 204, 772 204" class="trail-out" filter="url(#softGlow)"/>
+  <polygon points="770,199 780,204 770,209" fill="#f7c873"/>
+
+  <path d="M 716 247 C 738 247, 742 290, 772 290" class="aura"/>
+  <path d="M 716 247 C 738 247, 742 290, 772 290" class="trail-out" filter="url(#softGlow)"/>
+  <polygon points="770,285 780,290 770,295" fill="#f7c873"/>
+
+  <!-- Agent Terminal 1 -->
+  <g transform="translate(784, 152)">
+    <rect x="0" y="0" width="146" height="94" rx="11" fill="#0d2a35" stroke="#48e5d8" stroke-width="1.6"/>
+    <!-- Eye-screen laptop motif -->
+    <g transform="translate(48, 12)">
+      <rect x="4" y="0" width="42" height="26" rx="3.5" fill="#07171f" stroke="#48e5d8" stroke-width="1.3"/>
+      <path d="M 13 13 Q 25 5 37 13 Q 25 21 13 13 Z" fill="none" stroke="#efe4cc" stroke-width="1.3"/>
+      <circle cx="25" cy="13" r="2.6" fill="#48e5d8"/>
+      <polygon points="0,28 50,28 45,34 5,34" fill="#c99552" opacity="0.88"/>
+    </g>
+    <text x="16" y="64" class="core-h" style="font-size:13.5px;">Agente Principal</text>
+    <text x="16" y="81" class="core-mono">Contexto exacto</text>
+  </g>
+
+  <!-- Agent Terminal 2 -->
+  <g transform="translate(784, 260)">
+    <rect x="0" y="0" width="146" height="94" rx="11" fill="#0d2a35" stroke="#f0b35a" stroke-width="1.6"/>
+    <!-- Eye-screen laptop motif -->
+    <g transform="translate(48, 12)">
+      <rect x="4" y="0" width="42" height="26" rx="3.5" fill="#07171f" stroke="#f0b35a" stroke-width="1.3"/>
+      <path d="M 13 13 Q 25 5 37 13 Q 25 21 13 13 Z" fill="none" stroke="#efe4cc" stroke-width="1.3"/>
+      <circle cx="25" cy="13" r="2.6" fill="#f7c873"/>
+      <polygon points="0,28 50,28 45,34 5,34" fill="#c99552" opacity="0.88"/>
+    </g>
+    <text x="16" y="64" class="core-h" style="font-size:13.5px;">Subagentes</text>
+    <text x="16" y="81" class="core-mono">Packs montados</text>
+  </g>
+</svg>

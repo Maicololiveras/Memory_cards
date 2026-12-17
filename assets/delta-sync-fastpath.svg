@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 350" width="100%" role="img" aria-label="Ciclo animado de manifest.json fast-path menor a 5 ms, indexado por delta y rollback restore-skills">
+  <defs>
+    <radialGradient id="bgDelta" cx="45%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#112f3d"/>
+      <stop offset="65%" stop-color="#0a1e28"/>
+      <stop offset="100%" stop-color="#06131a"/>
+    </radialGradient>
+    <linearGradient id="paperVault" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3e6cc"/>
+      <stop offset="100%" stop-color="#e3d0ab"/>
+    </linearGradient>
+    <filter id="glowLine" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .serif-title { font: 700 22px Georgia, 'Times New Roman', serif; fill: #efe4cc; }
+      .serif-sub { font: 400 12.5px Georgia, 'Times New Roman', serif; fill: #b4c2c4; }
+      .tag { font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.09em; }
+      .box-h { font: 700 14px Georgia, 'Times New Roman', serif; fill: #efe4cc; }
+      .box-dark { font: 700 13.5px Georgia, 'Times New Roman', serif; fill: #152b34; }
+      .box-p { font: 500 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #c2d1d4; }
+      .box-p-dark { font: 600 10.4px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #3c5259; }
+      .fast { stroke: #48e5d8; stroke-width: 3; stroke-dasharray: 10 6; fill: none; animation: move 0.9s linear infinite; }
+      .delta { stroke: #f7c873; stroke-width: 2.6; stroke-dasharray: 8 6; fill: none; animation: move 1.5s linear infinite; }
+      .rollback { stroke: #7ec495; stroke-width: 2.2; stroke-dasharray: 6 6; fill: none; animation: moveBack 2s linear infinite; }
+      .aura-fast { stroke: #48e5d8; stroke-width: 7; opacity: 0.14; fill: none; }
+      .aura-delta { stroke: #f7c873; stroke-width: 7; opacity: 0.14; fill: none; }
+      @keyframes move { to { stroke-dashoffset: -32; } }
+      @keyframes moveBack { to { stroke-dashoffset: 24; } }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="960" height="350" rx="16" fill="url(#bgDelta)" stroke="#1f414f" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="30" y="40" class="serif-title">Sincronización por Delta · Fast-Path &lt; 5 ms y Rollback</text>
+  <text x="30" y="61" class="serif-sub">manifest.json (sha256 + mtimeMs + size) evita re-indexar cuando nada cambió; el Vault permite revertir con un comando</text>
+
+  <!-- Start Node -->
+  <rect x="30" y="122" width="194" height="96" rx="11" fill="#0f2c38" stroke="#48e5d8" stroke-width="1.6"/>
+  <text x="46" y="146" class="tag" fill="#5ce0d4">ENTRADA RUNTIME</text>
+  <text x="46" y="169" class="box-h">before_agent_start</text>
+  <text x="46" y="189" class="box-p">stat(SKILL.md) vs</text>
+  <text x="46" y="205" class="box-p" fill="#f7c873">manifest.json</text>
+
+  <!-- Fast Path Branch (Top) -->
+  <path d="M 224 152 C 272 152, 272 118, 326 118" class="aura-fast"/>
+  <path d="M 224 152 C 272 152, 272 118, 326 118" class="fast" filter="url(#glowLine)"/>
+  <polygon points="324,113 334,118 324,123" fill="#48e5d8"/>
+
+  <rect x="336" y="82" width="594" height="72" rx="11" fill="#0d2f39" stroke="#48e5d8" stroke-width="1.8"/>
+  <text x="356" y="106" class="tag" fill="#5ce0d4">FAST-PATH &lt; 5 ms · SIN CAMBIOS (mtimeMs + size coinciden)</text>
+  <text x="356" y="128" class="box-h">0 hashing · 0 copias · 0 escrituras en store.json</text>
+  <text x="356" y="145" class="box-p">Sirve project-brief y catalog-summary precalculados desde caché en memoria</text>
+
+  <!-- Delta Branch (Bottom) -->
+  <path d="M 224 188 C 272 188, 272 222, 326 222" class="aura-delta"/>
+  <path d="M 224 188 C 272 188, 272 222, 326 222" class="delta" filter="url(#glowLine)"/>
+  <polygon points="324,217 334,222 324,227" fill="#f7c873"/>
+
+  <rect x="336" y="180" width="276" height="84" rx="11" fill="#1e2221" stroke="#f0b35a" stroke-width="1.5"/>
+  <text x="354" y="204" class="tag" fill="#f7c873">DELTA-ONLY · SKILL NUEVA / EDITADA</text>
+  <text x="354" y="226" class="box-h">Verifica sha256 y trocea H2</text>
+  <text x="354" y="245" class="box-p">Solo re-indexa la skill modificada</text>
+
+  <path d="M 612 222 L 660 222" class="aura-delta"/>
+  <path d="M 612 222 L 660 222" class="delta" filter="url(#glowLine)"/>
+  <polygon points="658,217 668,222 658,227" fill="#f7c873"/>
+
+  <!-- Vault Parchment Card -->
+  <g transform="translate(670, 174)">
+    <path d="M 152 0 L 250 0 Q 258 0 258 8 L 258 16 L 146 16 L 146 8 Q 146 0 152 0 Z" fill="#c97b3e"/>
+    <text x="158" y="12" style="font:700 9.5px ui-monospace,monospace;fill:#f7efe0;letter-spacing:0.08em;">VAULT + STORE</text>
+    <rect x="0" y="13" width="260" height="78" rx="9" fill="url(#paperVault)" stroke="#f0b35a" stroke-width="1.5"/>
+    <text x="16" y="37" class="box-dark">skills-vault/&lt;slug&gt;/</text>
+    <line x1="16" y1="45" x2="244" y2="45" stroke="#b3a181" stroke-width="1"/>
+    <text x="16" y="63" class="box-p-dark">Scripts y assets intactos</text>
+    <text x="16" y="79" class="box-p-dark">+ actualiza manifest.json</text>
+  </g>
+
+  <!-- Rollback Path -->
+  <path d="M 800 265 L 800 308 L 126 308 L 126 226" class="rollback" filter="url(#glowLine)"/>
+  <polygon points="121,232 126,220 131,232" fill="#7ec495"/>
+  <rect x="318" y="291" width="352" height="32" rx="16" fill="#0f2826" stroke="#7ec495" stroke-width="1.4"/>
+  <text x="338" y="311" class="tag" fill="#8fd6a5">ROLLBACK · restore-skills devuelve todo a autoload</text>
+</svg>

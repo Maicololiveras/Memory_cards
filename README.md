@@ -4,23 +4,27 @@
 
 Memoria procedimental local para agentes y herramientas de desarrollo. Guarda procedimientos por tema, recupera una versión específica y resuelve consultas en lenguaje natural con SQLite FTS5. Un solo ejecutable expone el mismo núcleo mediante **MCP por stdio** y **CLI con JSON**, y desde **v0.2.0** incluye además una **extensión nativa para Gentle Shell sin dependencias externas**.
 
-## Instalar un ejecutable
+![Simulación animada 3D: el agente consulta, el cerebro piensa con sinapsis eléctricas y entrega la tarjeta exacta](assets/memory-cards-hero-brain.svg)
 
-Descarga el binario de tu plataforma y `checksums.txt` de la **misma versión** en [GitHub Releases](https://github.com/Maicololiveras/Memory_cards/releases).
+## Cómo funciona (vista rápida animada)
 
-| Plataforma | Archivo |
-| --- | --- |
-| Windows x64 | `memory-cards-windows-amd64.exe` |
-| Linux x64 | `memory-cards-linux-amd64` |
-| macOS Apple Silicon | `memory-cards-darwin-arm64` |
+![Comparación animada: Skills sueltas vs Memory Cards v0.2.0 en Gentle Shell](assets/memory-cards-flow.svg)
 
-Compara el hash del archivo con su línea en `checksums.txt`. En PowerShell usa `Get-FileHash .\memory-cards-windows-amd64.exe -Algorithm SHA256`. En Linux usa `sha256sum <archivo>`. En macOS usa `shasum -a 256 <archivo>`. En Unix aplica `chmod +x <archivo>`. Ejecuta el binario con `self-test --json` y comprueba que devuelve `"passed": true`.
+| Métrica (escenario 4 skills de diseño: ~47 KB + 284 archivos) | Skills sueltas | Memory Cards v0.2.0 |
+| --- | --- | --- |
+| Skills activas en `<available_skills>` | 4 (~47 KB + overhead fijo) | **1 (`memory-cards`, 897 B)** |
+| Consumo en sesión mixta (8 turnos) | 59,329 B (~14,832 tokens) | **14,229 B (~3,557 tokens · -76.0%)** |
+| Precisión Top-1 / Abstención fuera de dominio | — | **4/4 Top-1 · 4/4 abstención** |
+| Scripts y archivos auxiliares preservados | En autoload | **284/284 intactos en Vault** |
+| Procesos MCP stdio por agente | `N x M` | **0 (en proceso)** |
 
-Para publicar una versión, sube un tag como `v1.0.0` o ejecuta **Release** manualmente indicando un tag existente. Una rama como `release/v1.0.0-rc.1` publica una versión candidata para revisión.
+Consulta la **[Guía Visual Paso a Paso (`docs/HOW-IT-WORKS.md`)](docs/HOW-IT-WORKS.md)** para ver todos los ejemplos de entrada/salida y flujos detallados.
 
-## Extensión nativa para Gentle Shell (v0.2.0)
+## Arquitectura de tres planos (v0.2.0)
 
-Memory Cards `v0.2.0` añade una extensión en proceso (`extensions/memory-cards.ts`) con **cero dependencias externas** y **cero subprocesos MCP stdio** (evitando la amplificación `N x M` de RAM en equipos de 8 GB), diseñada para interceptar el `skill-registry` en runtime y operar tres planos de memoria:
+![Arquitectura animada de los tres planos de Memory Cards v0.2.0](assets/three-planes-architecture.svg)
+
+Memory Cards `v0.2.0` añade una extensión en proceso (`extensions/memory-cards.ts`) con **cero dependencias externas** y **cero subprocesos MCP stdio** (optimizada para Windows 8 GB RAM), diseñada para interceptar el `skill-registry` en runtime y operar tres planos separados:
 
 1. **Intercepción en runtime del `skill-registry` (`before_agent_start` + `session_start`)**:
    - Sincroniza skills solo por delta mediante `~/.memory-cards/manifest.json` (`sha256` + `mtimeMs` + `size`) con *fast-path* **< 5 ms** cuando no hubo cambios en disco.
@@ -33,17 +37,59 @@ Memory Cards `v0.2.0` añade una extensión en proceso (`extensions/memory-cards
    - `ingest-docs` convierte documentación técnica o playbooks en tarjetas atómicas (`<= 4,000 B`) enlazadas por DAG sin embeddings ni base vectorial.
    - `export-pack`, `validate-pack` (esquema, presupuesto `<= 4 KB`, integridad referencial, aciclicidad DAG en `requires`/`extends` y checksum) y `mount-pack` permiten montar cerebros portables en agentes dedicados.
 
-Comandos principales de la CLI de extensión (requiere Node.js 18+):
+### Sincronización por delta (`manifest.json`) y rollback
 
-```sh
-npm test
-npm run bench
-node bin/memory-cards-ext.mjs sync-skills --from ~/.gentle-shell/skills --offload
-node bin/memory-cards-ext.mjs restore-skills
-node bin/memory-cards-ext.mjs validate-pack --file soporte.mcpack.json
+![Ciclo animado de manifest.json fast-path menor a 5 ms y rollback restore-skills](assets/delta-sync-fastpath.svg)
+
+```mermaid
+flowchart LR
+    A["before_agent_start"] --> B{"manifest.json<br/>(mtimeMs + size)"}
+    B -- "Sin cambios" --> C["Fast-Path &lt; 5 ms<br/>0 re-indexado"]
+    B -- "Skill nueva o editada" --> D["Delta-Only<br/>sha256 + H2 chunks + Vault"]
+    C --> E["1 sola skill (897 B)<br/>+ project-brief precalculado"]
+    D --> E
+    E --> F["memory_cards_resolve<br/>BM25 + DAG &lt;= 4,000 B"]
+    D -. "restore-skills" .-> A
 ```
 
-Consulta los detalles completos de la arquitectura de tres planos en [`docs/MIGRATION-v0.2.0.md`](docs/MIGRATION-v0.2.0.md).
+### Comandos principales de la extensión (Node.js 18+)
+
+```sh
+# Pruebas unitarias (9/9) y benchmark A/B reproducible
+npm test
+npm run bench
+
+# Sincronización delta-only + offload al Vault (y rollback completo si lo necesitas)
+node bin/memory-cards-ext.mjs sync-skills --from ~/.gentle-shell/skills --offload
+node bin/memory-cards-ext.mjs restore-skills
+
+# Arquitectura personal + binding por proyecto
+node bin/memory-cards-ext.mjs save-decision --title "Hexagonal Zero-Deps" --architecture "Núcleo limpio sin bloat"
+node bin/memory-cards-ext.mjs bind-project --project mi-app --summary "Monolito modular" --requires decision/arch-hexagonal-zero-deps
+node bin/memory-cards-ext.mjs project-brief --project mi-app
+
+# Packs de conocimiento sin RAG (.mcpack.json)
+node bin/memory-cards-ext.mjs ingest-docs --from ./docs --pack soporte
+node bin/memory-cards-ext.mjs export-pack --pack soporte --out soporte.mcpack.json
+node bin/memory-cards-ext.mjs validate-pack --file soporte.mcpack.json
+node bin/memory-cards-ext.mjs mount-pack --file soporte.mcpack.json
+```
+
+Consulta también [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) y [`docs/MIGRATION-v0.2.0.md`](docs/MIGRATION-v0.2.0.md).
+
+## Instalar un ejecutable (núcleo Go + SQLite FTS5)
+
+Descarga el binario de tu plataforma y `checksums.txt` de la **misma versión** en [GitHub Releases](https://github.com/Maicololiveras/Memory_cards/releases).
+
+| Plataforma | Archivo |
+| --- | --- |
+| Windows x64 | `memory-cards-windows-amd64.exe` |
+| Linux x64 | `memory-cards-linux-amd64` |
+| macOS Apple Silicon | `memory-cards-darwin-arm64` |
+
+Compara el hash del archivo con su línea en `checksums.txt`. En PowerShell usa `Get-FileHash .\memory-cards-windows-amd64.exe -Algorithm SHA256`. En Linux usa `sha256sum <archivo>`. En macOS usa `shasum -a 256 <archivo>`. En Unix aplica `chmod +x <archivo>`. Ejecuta el binario con `self-test --json` y comprueba que devuelve `"passed": true`.
+
+Para publicar una versión, sube un tag como `v0.2.0` o ejecuta **Release** manualmente indicando un tag existente. Una rama como `release/v0.2.0-rc.1` publica una versión candidata para revisión.
 
 ## Compilar y probar
 
@@ -98,7 +144,7 @@ Para conectar dos tarjetas existentes, envía este JSON por stdin a `memory-card
 
 La flecha conceptual va del origen al destino para `requires` y `extends`. El panel lateral distingue ambos sentidos. `related` expresa una asociación simétrica. El resolver expande los enlaces dirigidos en la misma lectura consistente del banco.
 
-## Conectar un agente
+## Conectar un agente (MCP stdio)
 
 En cualquier cliente compatible con MCP stdio, configura el ejecutable y el argumento `mcp`. Este es un ejemplo para clientes que usan la clave `mcpServers`. Adapta la ruta y el formato a tu cliente.
 
