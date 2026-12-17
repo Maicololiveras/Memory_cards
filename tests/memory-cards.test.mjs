@@ -14,12 +14,6 @@ import {
   loadManifest
 } from '../lib/skill-indexer.mjs';
 import {
-  interceptBeforeAgentStart,
-  GENTLE_PI_SKILLS_BEGIN,
-  GENTLE_PI_SKILLS_END,
-  MC_CONTEXT_BEGIN
-} from '../lib/runtime-interceptor.mjs';
-import {
   saveUserArchitectureDecision,
   bindProjectArchitecture,
   getProjectBrief
@@ -188,75 +182,6 @@ test('Skill Registry Sync: manifest.json fast-path (< 5 ms), delta-only indexing
     assert.equal(fs.existsSync(path.join(s1, 'scripts', 'run.mjs')), true);
     assert.equal(fs.existsSync(path.join(s2, 'SKILL.md')), true);
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test('Runtime Interception (before_agent_start): collapses registry to 1 skill, strips gentle-pi block, injects precomputed brief', () => {
-  const tmp = makeTmpDir();
-  try {
-    const homeDir = path.join(tmp, 'mc-home');
-    const skillsSrc = path.join(tmp, 'skills');
-    fs.mkdirSync(path.join(skillsSrc, 'ui-craft'), { recursive: true });
-    fs.writeFileSync(
-      path.join(skillsSrc, 'ui-craft', 'SKILL.md'),
-      '---\nname: UI Craft\ndescription: UI design rules\n---\n## Layout\nClean grid.\n',
-      'utf8'
-    );
-
-    const store = getCachedStore({ homeDir });
-    bindProjectArchitecture(store, {
-      project: 'mi-app-demo',
-      summary: 'Hexagonal Node ESM app with zero runtime deps.',
-      modules: ['core', 'adapters']
-    });
-
-    const event = {
-      systemPromptOptions: {
-        skills: [
-          { name: 'ui-craft', description: 'UI design', filePath: '/tmp/ui-craft/SKILL.md' },
-          { name: 'perf-audit', description: 'Perf', filePath: '/tmp/perf-audit/SKILL.md' },
-          { name: 'docker-pro', description: 'Docker', filePath: '/tmp/docker-pro/SKILL.md' }
-        ],
-        appendSystemPrompt: [
-          'Base instructions.',
-          '',
-          GENTLE_PI_SKILLS_BEGIN,
-          'Available loose skills:\n- ui-craft\n- perf-audit',
-          GENTLE_PI_SKILLS_END
-        ].join('\n')
-      }
-    };
-
-    const res1 = interceptBeforeAgentStart(event, {
-      cwd: path.join(tmp, 'mi-app-demo'),
-      homeDir,
-      sourceDirs: [skillsSrc],
-      offload: false
-    });
-
-    assert.equal(event.systemPromptOptions.skills.length, 1);
-    assert.equal(event.systemPromptOptions.skills[0].name, 'memory-cards');
-    assert.equal(res1.interceptedSkillsCount, 3);
-    assert.equal(res1.strippedGentlePiBlock, true);
-    assert.equal(res1.projectBriefFound, true);
-    assert.equal(event.systemPromptOptions.appendSystemPrompt.includes(GENTLE_PI_SKILLS_BEGIN), false);
-    assert.ok(event.systemPromptOptions.appendSystemPrompt.includes('<memory_cards_project_architecture project="mi-app-demo"'));
-    assert.ok(event.systemPromptOptions.appendSystemPrompt.includes('<memory_cards_catalog_summary'));
-    assert.ok(event.systemPromptOptions.appendSystemPrompt.includes('Base instructions.'));
-
-    // Second turn must be idempotent (single context block) and hit manifest fast-path
-    const res2 = interceptBeforeAgentStart(event, {
-      cwd: path.join(tmp, 'mi-app-demo'),
-      homeDir,
-      sourceDirs: [skillsSrc],
-      offload: false
-    });
-    assert.equal(res2.sync.fastPath, true);
-    const occurrences = event.systemPromptOptions.appendSystemPrompt.split(MC_CONTEXT_BEGIN).length - 1;
-    assert.equal(occurrences, 1);
-  } finally {
-    clearStoreCache();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
@@ -531,7 +456,7 @@ test('Multi-agent installer: gentle-ai communitytool contract (claude, antigravi
     assert.deepEqual(ocCfg.mcp['memory-cards'].command, ['memory-cards', 'mcp']);
 
     const piCfg = JSON.parse(fs.readFileSync(path.join(tmp, '.pi', 'agent', 'settings.json'), 'utf8'));
-    assert.ok(piCfg.extensions.some((p) => p.endsWith(path.join('extensions', 'memory-cards.ts'))));
+    assert.ok(piCfg.extensions.some((p) => p.endsWith(path.join('extensions', 'memory-cards.js'))));
     assert.ok(piCfg.skills.some((p) => p.endsWith(path.join('skills', 'memory-cards'))));
 
     const codexToml = fs.readFileSync(path.join(tmp, '.codex', 'config.toml'), 'utf8');

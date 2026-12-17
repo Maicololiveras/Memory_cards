@@ -6,76 +6,20 @@ Memoria procedimental local para agentes y herramientas de desarrollo. Guarda pr
 
 ![Simulación animada 3D: el agente consulta, el cerebro piensa con sinapsis eléctricas y entrega la tarjeta exacta](assets/memory-cards-hero-brain.svg)
 
-## Cómo funciona (vista rápida animada)
+## Piloto nativo en Gentle Shell / Pi
 
-![Comparación animada: Skills sueltas vs Memory Cards v0.2.0 en Gentle Shell](assets/memory-cards-flow.svg)
+La extensión opt-in consulta el inventario **que Pi realmente resolvió**. No reemplaza el
+registro del host, no oculta skills y no mueve ni ejecuta archivos. Los procedimientos y
+decisiones aprobados se consultan por demanda, limitados al directorio de trabajo habilitado.
+El núcleo Go/SQLite por CLI/MCP y el almacén JSON nativo no comparten un banco.
 
-| Métrica (escenario 4 skills de diseño: ~47 KB + 284 archivos) | Skills sueltas | Memory Cards v0.2.0 |
-| --- | --- | --- |
-| Skills activas en `<available_skills>` | 4 (~47 KB + overhead fijo) | **1 (`memory-cards`, 897 B)** |
-| Consumo en sesión mixta (8 turnos) | 59,329 B (~14,832 tokens) | **14,229 B (~3,557 tokens · -76.0%)** |
-| Precisión Top-1 / Abstención fuera de dominio | — | **4/4 Top-1 · 4/4 abstención** |
-| Scripts y archivos auxiliares preservados | En autoload | **284/284 intactos en Vault** |
-| Procesos MCP stdio por agente | `N x M` | **0 (en proceso)** |
+Usa la [guía de migración](docs/MIGRATION-v0.2.0.md) para revisar el inventario, importar IDs
+concretos, restaurar una copia verificada y probar el flujo en Windows. Si el runtime no
+expone su inventario, se conserva el comportamiento nativo de Gentle Shell.
 
-Consulta la **[Guía Visual Paso a Paso (`docs/HOW-IT-WORKS.md`)](docs/HOW-IT-WORKS.md)** para ver todos los ejemplos de entrada/salida y flujos detallados.
-
-## Arquitectura de tres planos (v0.2.0)
-
-![Arquitectura animada de los tres planos de Memory Cards v0.2.0](assets/three-planes-architecture.svg)
-
-Memory Cards `v0.2.0` añade una extensión en proceso (`extensions/memory-cards.ts`) con **cero dependencias externas** y **cero subprocesos MCP stdio** (optimizada para Windows 8 GB RAM), diseñada para interceptar el `skill-registry` en runtime y operar tres planos separados:
-
-1. **Intercepción en runtime del `skill-registry` (`before_agent_start` + `session_start`)**:
-   - Sincroniza skills solo por delta mediante `~/.memory-cards/manifest.json` (`sha256` + `mtimeMs` + `size`) con *fast-path* **< 5 ms** cuando no hubo cambios en disco.
-   - Colapsa `systemPromptOptions.skills` a **1 sola skill ultra-compacta** (`skills/memory-cards/SKILL.md`: *por qué / para qué / cómo*) y limpia el bloque `<!-- gentle-pi effective skills begin/end -->`.
-   - Conserva intactos todos los scripts y assets en `~/.memory-cards/skills-vault/<skill>/` y ofrece rollback con `restore-skills` (CLI, comando `memory-cards:restore` o tool `memory_cards_restore_skills`).
-2. **Plano `user_decision` (decisiones personales y arquitectura de proyecto)**:
-   - `save-decision` guarda estándares personales reutilizables (`owner: "user"`).
-   - `bind-project` vincula un proyecto a su arquitectura planificada y precalcula `project-brief` + `catalog-summary` al guardar, inyectándolos al instante al abrir el proyecto sin leer ni ejecutar código.
-3. **Plano `knowledge` sin RAG y validación de packs (`.mcpack.json`)**:
-   - `ingest-docs` convierte documentación técnica o playbooks en tarjetas atómicas (`<= 4,000 B`) enlazadas por DAG sin embeddings ni base vectorial.
-   - `export-pack`, `validate-pack` (esquema, presupuesto `<= 4 KB`, integridad referencial, aciclicidad DAG en `requires`/`extends` y checksum) y `mount-pack` permiten montar cerebros portables en agentes dedicados.
-
-### Sincronización por delta (`manifest.json`) y rollback
-
-![Ciclo animado de manifest.json fast-path menor a 5 ms y rollback restore-skills](assets/delta-sync-fastpath.svg)
-
-```mermaid
-flowchart LR
-    A["before_agent_start"] --> B{"manifest.json<br/>(mtimeMs + size)"}
-    B -- "Sin cambios" --> C["Fast-Path &lt; 5 ms<br/>0 re-indexado"]
-    B -- "Skill nueva o editada" --> D["Delta-Only<br/>sha256 + H2 chunks + Vault"]
-    C --> E["1 sola skill (897 B)<br/>+ project-brief precalculado"]
-    D --> E
-    E --> F["memory_cards_resolve<br/>BM25 + DAG &lt;= 4,000 B"]
-    D -. "restore-skills" .-> A
-```
-
-### Comandos principales de la extensión (Node.js 18+)
-
-```sh
-# Pruebas unitarias (9/9) y benchmark A/B reproducible
-npm test
-npm run bench
-
-# Sincronización delta-only + offload al Vault (y rollback completo si lo necesitas)
-node bin/memory-cards-ext.mjs sync-skills --from ~/.gentle-shell/skills --offload
-node bin/memory-cards-ext.mjs restore-skills
-
-# Arquitectura personal + binding por proyecto
-node bin/memory-cards-ext.mjs save-decision --title "Hexagonal Zero-Deps" --architecture "Núcleo limpio sin bloat"
-node bin/memory-cards-ext.mjs bind-project --project mi-app --summary "Monolito modular" --requires decision/arch-hexagonal-zero-deps
-node bin/memory-cards-ext.mjs project-brief --project mi-app
-
-# Packs de conocimiento sin RAG (.mcpack.json)
-node bin/memory-cards-ext.mjs ingest-docs --from ./docs --pack soporte
-node bin/memory-cards-ext.mjs export-pack --pack soporte --out soporte.mcpack.json
-node bin/memory-cards-ext.mjs validate-pack --file soporte.mcpack.json
-node bin/memory-cards-ext.mjs mount-pack --file soporte.mcpack.json
-```
-
-Consulta también [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) y [`docs/MIGRATION-v0.2.0.md`](docs/MIGRATION-v0.2.0.md).
+El benchmark sintético histórico (`npm run bench`) estima bytes, no tokens reales del
+proveedor. No demuestra el ahorro del piloto nuevo, que deliberadamente conserva todas
+las skills hasta contar con evidencia suficiente.
 
 ## Instalar un ejecutable (núcleo Go + SQLite FTS5)
 

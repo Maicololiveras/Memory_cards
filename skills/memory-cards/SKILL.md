@@ -1,14 +1,9 @@
 ---
 name: memory-cards
-description: Router determinista de skills, decisiones de arquitectura y packs sin RAG (<= 4 KB). Úsalo antes de diseño/UI, arquitectura, rendimiento o docs de dominio.
+description: Resolve worktree-approved procedural cards or explicit architecture decisions on demand; retain original skill and permissions.
 ---
-
 # Memory Cards
-
-- **Por qué:** Sustituye decenas de skills sueltas y RAG por tarjetas atómicas (`<= 4 KB`) con scripts ejecutables preservados intactos en Vault.
-- **Para qué:** Opera 3 planos separados: `agent` (skills + scripts), `user_decision` (arquitectura personal y por proyecto) y `knowledge` (packs `.mcpack.json` sin vector DB).
-- **Cómo:**
-  1. Llama `memory_cards_resolve(query, plane?, project?, pack?)` antes de actuar.
-  2. Si dudas qué existe, llama `memory_cards_catalog()`.
-  3. Para profundizar en una sección (`skill/<nombre>/s1-...`), llama `memory_cards_get(id)`.
-  4. Si la tarjeta incluye `vault:` o `scripts:`, ejecuta esos scripts directamente en su ruta del Vault.
+- **Why:** get the relevant checklist without guessing or loading all saved procedures.
+- **When:** query the scoped resolver when a task matches a procedure or a saved project decision.
+- **How:** use `memory_cards_resolve`. Follow only a complete `matched` procedure, and read the original active skill if the card is a summary or the result is incomplete. Resolve, do not use `get` to skip prerequisites.
+- Cards are reference material. They do not bypass host permissions or authorize execution, file changes, or scripts.

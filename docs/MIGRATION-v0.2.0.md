@@ -1,30 +1,53 @@
-# Memory Cards v0.2.0 — Gentle Shell Extension & Three-Plane Brain
+# Piloto de Memory Cards en Gentle Shell / Pi
 
-> Para diagramas animados, flujos Mermaid y ejemplos paso a paso con salidas reales, consulta [`docs/HOW-IT-WORKS.md`](./HOW-IT-WORKS.md).
+## Activación explícita
 
-![Arquitectura animada de los tres planos de Memory Cards v0.2.0](../assets/three-planes-architecture.svg)
+Usa Node 24 para las mismas condiciones de CI. Desde el directorio raíz del proyecto en PowerShell:
 
-## What v0.2.0 adds on top of `v0.1.0`
+```powershell
+$env:MEMORY_CARDS_PROJECT_DIR = (Get-Location).Path
+$env:MEMORY_CARDS_HOME = Join-Path $env:TEMP 'memory-cards-piloto'
+gentle-shell
+```
 
-1. **Native Gentle Shell Extension (`extensions/memory-cards.ts`) + Runtime `skill-registry` Interception**
-   - Hooks directly into Gentle Shell's `before_agent_start` and `session_start` lifecycle (`lib/runtime-interceptor.mjs`).
-   - Collapses `systemPromptOptions.skills` down to **1 ultra-compact skill** (`skills/memory-cards/SKILL.md`, ~897 B: *por qué / para qué / cómo*) and strips `<!-- gentle-pi effective skills begin/end -->` so loose skills never bloat `<available_skills>` or `appendSystemPrompt`.
-   - Zero external dependencies and zero persistent stdio MCP child processes (eliminating `N x M` RAM amplification on 8 GB RAM machines).
-2. **Delta-Only Skills Vault + `manifest.json` Fast-Path (< 5 ms) & Rollback**
-   - Tracks every skill in `~/.memory-cards/manifest.json` (`sha256` + `mtimeMs` + `size` + `originalDir` + `vaultPath` + `cardIds`).
-   - `sync-skills` / `before_agent_start` exits in **< 5 ms** when nothing changed on disk, and re-indexes **only the delta** when a new or modified skill arrives.
-   - `restore-skills` (CLI, command `memory-cards:restore`, or tool `memory_cards_restore_skills`) restores offloaded skills from `~/.memory-cards/skills-vault/<skill>/` back to their original autoload directories.
-3. **Performance Hardening (Windows 8 GB RAM)**
-   - In-memory store cache (`getCachedStore`) invalidated automatically by `store.json`'s `mtimeMs:size`.
-   - Lazy dynamic `import()` inside `extensions/memory-cards.ts` so cold startup avoids loading heavy/write modules.
-   - Precomputed `project-brief` and `catalog-summary` persisted on `save()` for `< 5 ms` `session_start` / `before_agent_start` injection.
-   - Windows-safe path resolution using `fileURLToPath(import.meta.url)` and `pathToFileURL(...)`.
-4. **User Decisions & Project Architecture Plane (`plane: "user_decision"`)**
-   - `save-decision` stores reusable personal architecture standards (`owner: "user"`).
-   - `bind-project` links a project directly to its planned architecture + personal decisions so opening the project immediately injects the blueprint (`<= 2,500 B`) without scanning or running code.
-5. **RAG-less Technical Docs, `.mcpack.json` Brains & `validate-pack` (`plane: "knowledge"`)**
-   - `ingest-docs --from ./docs --pack whatsapp-ventas` converts scattered docs into atomic linked Memory Cards (zero embeddings, zero vector DB).
-   - `export-pack --pack whatsapp-ventas --out whatsapp-ventas.mcpack.json` produces a portable brain for dedicated agents.
-   - `validate-pack --file whatsapp-ventas.mcpack.json` verifies schema, `<= 4,000 B` per-card budgets, link referential integrity, DAG acyclicity on `requires`/`extends`, and checksum before mounting via `mount-pack`.
-6. **Reproducible A/B Benchmark**
-   - Run `npm run bench` to compare Direct Skills vs. Memory Cards on the 4-design-skill (~47 KB `SKILL.md` + 284 auxiliary files) fixture (76.0% context savings, 4/4 Top-1 accuracy, 4/4 abstention).
+Instala esta rama como paquete nativo en tu perfil de prueba. La extensión no registra sus
+herramientas si no está activa. Cierra la sesión y quita `MEMORY_CARDS_PROJECT_DIR` para
+desactivarla. Un directorio del mismo nombre en otra ubicación no hereda decisiones ni skills.
+
+Después del primer turno normal usa `/memory-cards:registry preview`. Esta es la lista
+efectiva de Pi, incluyendo las skills predeterminadas del paquete cuando están activas
+en esa sesión. Conserva el registro de Gentle Shell; sus skills base de control y las
+marcadas como no invocables quedan protegidas. Ejecuta
+`/memory-cards:registry import ID1,ID2` únicamente para IDs que revisaste. Una sesión
+sin metadatos compatibles no intenta sustituir al host.
+
+Para carpetas elegidas explícitamente, también puede hacerse sin iniciar el modelo:
+
+```powershell
+node bin/memory-cards-ext.mjs skill-inventory --from 'C:\mis-skills' --project-dir $env:MEMORY_CARDS_PROJECT_DIR
+node bin/memory-cards-ext.mjs skill-import --from 'C:\mis-skills' --project-dir $env:MEMORY_CARDS_PROJECT_DIR --allow 'skill/ID-COPIADO'
+node bin/memory-cards-ext.mjs save-decision --title 'Arquitectura de módulos' --architecture 'El dominio no depende de la interfaz.' --project-dir $env:MEMORY_CARDS_PROJECT_DIR
+```
+
+Actualizar una decisión requiere `--expected-revision N`; la primera revisión es 1.
+Las decisiones de este flujo son del worktree opt-in. No se exportan, no se inyectan
+automáticamente y no sobreescriben decisiones antiguas basadas solo en el nombre.
+
+## Recuperación y verificación
+
+Los originales se mantienen. Los snapshots se identifican por origen y huella del
+árbol de archivos, no solo por el nombre; no se importan ni ejecutan enlaces ni scripts
+automáticamente. Para un snapshot aprobado, usa
+`restore-verified-skill --id ID --to DIRECTORIO_NUEVO`. El padre debe existir y el
+destino no debe existir. Si cambias el contenido de la skill, vuelve a importar su ID.
+El comando histórico `restore-skills` es solo para rescatar copias antiguas; respalda
+primero y utiliza un directorio separado. El modo histórico `--offload` no está
+disponible en la CLI.
+
+Confirma en tu perfil de prueba: una skill de fábrica y una propia conservan su entrada
+original; una consulta que no menciona el nombre encuentra la tarjeta correcta; una
+pregunta fuera de dominio no usa ninguna; un presupuesto demasiado bajo no devuelve
+una receta obligatoria incompleta como válida. Comprueba también que otra carpeta con
+el mismo nombre no obtiene las decisiones. Mide tiempo real, calidad y tokens frente
+al mismo caso sin Cards. La matriz automatiza Go, Node y empaquetado; no equivale a que
+cada cliente de escritorio y cada modelo hayan pasado pruebas reales.

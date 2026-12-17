@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { directoryInventory, projectIdentity, importApprovedSkills, restoreVerifiedSkill } from '../lib/skill-library.mjs';
 import path from 'node:path';
 import { getCachedStore, DEFAULT_BUDGET_BYTES } from '../lib/store.mjs';
 import { buildCatalog } from '../lib/catalog.mjs';
@@ -86,6 +87,24 @@ function main() {
   });
 
   switch (cmd) {
+    case 'skill-inventory':
+    case 'skill-import': {
+      const roots = splitCsv(args.from);
+      if (!roots.length || typeof args['project-dir'] !== 'string') throw new Error('--from and --project-dir are required');
+      const project = projectIdentity(args['project-dir']);
+      const report = importApprovedSkills(store, project, directoryInventory(roots), {
+        apply: cmd === 'skill-import' && !args['dry-run'], allow: splitCsv(args.allow)
+      });
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'restore-verified-skill': {
+      if (typeof args.id !== 'string' || typeof args.to !== 'string') throw new Error('--id and --to are required');
+      console.log(JSON.stringify(restoreVerifiedSkill(store, args.id, args.to), null, 2));
+      return;
+    }
+
     case 'catalog': {
       const cat = buildCatalog(store, { compact: true });
       console.log(JSON.stringify(cat, null, args.compact ? 0 : 2));
@@ -122,6 +141,7 @@ function main() {
     }
 
     case 'index-skills': {
+      if (args.offload) throw new Error('Offload is disabled; use skill-inventory and skill-import to keep originals.');
       const sourceDirs = splitCsv(args.from || args.source);
       if (sourceDirs.length === 0) {
         console.error('Usage: memory-cards-ext index-skills --from <dir1,dir2> [--vault <dir>] [--offload] [--force]');
@@ -130,7 +150,7 @@ function main() {
       const report = indexSkillsDirectory(store, {
         sourceDirs,
         vaultDir: args.vault,
-        offload: Boolean(args.offload),
+        offload: false,
         force: Boolean(args.force),
         maxChunkBytes: args['max-chunk'] ? Number(args['max-chunk']) : 2600
       });
@@ -139,6 +159,7 @@ function main() {
     }
 
     case 'sync-skills': {
+      if (args.offload) throw new Error('Offload is disabled; use skill-inventory and skill-import to keep originals.');
       const sourceDirs = splitCsv(args.from || args.source);
       const report = syncSkillsRegistry(store, {
         sourceDirs: sourceDirs.length > 0 ? sourceDirs : undefined,
@@ -168,6 +189,7 @@ function main() {
         console.error('Usage: memory-cards-ext save-decision --title "..." --architecture "..." [--style "..."] [--stack "a,b"] [--rules "r1,r2"] [--project "name"]');
         process.exit(1);
       }
+      const scoped = typeof args['project-dir'] === 'string' ? projectIdentity(args['project-dir']) : '';
       const card = saveUserArchitectureDecision(store, {
         title,
         style: args.style,
@@ -175,9 +197,10 @@ function main() {
         stack: splitCsv(args.stack),
         rules: splitCsv(args.rules),
         avoid: splitCsv(args.avoid),
-        project: args.project || ''
+        project: scoped || args.project || '',
+        expectedRevision: args['expected-revision'] === undefined ? undefined : Number(args['expected-revision'])
       });
-      console.log(JSON.stringify({ status: 'saved', id: card.id, bytes: card.bytes, plane: card.plane }, null, 2));
+      console.log(JSON.stringify({ status: 'saved', id: card.id, bytes: card.bytes, plane: card.plane, revision: card.revision }, null, 2));
       return;
     }
 
@@ -272,6 +295,9 @@ function main() {
         `  install         Idempotent multi-agent wiring (${SUPPORTED_TARGETS.join(',')}) for gentle-ai communitytool`,
         '  uninstall       Cleanly remove memory-cards entries from target agent configs',
         '  --version       Print CLI version',
+        '  skill-inventory   Preview IDs for explicit directories and a worktree',
+        '  skill-import      Copy only approved skill IDs without changing originals',
+        '  restore-verified-skill  Verify and copy an imported snapshot to a new folder',
         '  catalog         Emit compact JSON routing table (agent_skills, user_decisions, knowledge_packs)',
         '  resolve         Deterministic BM25 + DAG resolution (<= 4,000 B budget)',
         '  get             Fetch a single card by exact ID',
