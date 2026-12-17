@@ -1,32 +1,37 @@
-import { MemoryCardsStore, DEFAULT_BUDGET_BYTES } from '../lib/store.mjs';
-import { buildCatalog } from '../lib/catalog.mjs';
-import { indexSkillsDirectory } from '../lib/skill-indexer.mjs';
-import {
-  saveUserArchitectureDecision,
-  bindProjectArchitecture,
-  getProjectBrief
-} from '../lib/architecture-plane.mjs';
-import {
-  ingestTechnicalDocs,
-  exportKnowledgePack,
-  mountKnowledgePack
-} from '../lib/doc-ingestor.mjs';
+import { fileURLToPath } from 'node:url';
+import { getCachedStore, DEFAULT_BUDGET_BYTES } from '../lib/store.mjs';
 
 /**
  * Native Gentle Shell Extension for Memory Cards v0.2.0
  *
- * Design principles:
+ * Design principles (8 GB RAM Windows hardened):
  * - Zero external dependencies, zero persistent stdio MCP child processes (eliminates N x M RAM amplification).
- * - Leaves ONLY 1 master skill (`memory-cards`) in autoload; all other skills live indexed in Memory Cards + Vault.
- * - Automatically injects the project's planned architecture brief on session start without scanning or running code.
- * - Exposes compact, deterministic tools for all three planes:
- *   1. `agent` (indexed skills + executable script paths in Vault)
- *   2. `user_decision` (personal architecture decisions & project bindings)
- *   3. `knowledge` (RAG-less technical documentation & portable dedicated-agent brains)
+ * - Lazy dynamic `import()` for all heavy/write modules so cold startup stays near zero.
+ * - In-memory store cache invalidated by `mtimeMs:size` + precomputed project brief & catalog summary.
+ * - Real Gentle Shell `before_agent_start` runtime interception:
+ *   1. Delta-only `manifest.json` (`sha256` + `mtimeMs`) skill sync (< 5 ms fast-path when unchanged).
+ *   2. Collapses `systemPromptOptions.skills` to 1 ultra-compact `memory-cards` skill.
+ *   3. Strips `<!-- gentle-pi effective skills begin/end -->` and injects precomputed project brief + catalog summary.
+ * - Exposes rollback command (`memory-cards:restore` / `memory_cards_restore_skills`) and RAG-less `validate_pack`.
  */
 
+const MASTER_SKILL_PATH = fileURLToPath(new URL('../skills/memory-cards/SKILL.md', import.meta.url));
+
+// Cached lazy dynamic imports — never loaded on cold boot unless invoked
+let _catalogMod: Promise<any> | null = null;
+let _indexerMod: Promise<any> | null = null;
+let _interceptorMod: Promise<any> | null = null;
+let _archMod: Promise<any> | null = null;
+let _ingestorMod: Promise<any> | null = null;
+
+const loadCatalog = () => (_catalogMod ??= import('../lib/catalog.mjs'));
+const loadIndexer = () => (_indexerMod ??= import('../lib/skill-indexer.mjs'));
+const loadInterceptor = () => (_interceptorMod ??= import('../lib/runtime-interceptor.mjs'));
+const loadArchitecture = () => (_archMod ??= import('../lib/architecture-plane.mjs'));
+const loadDocIngestor = () => (_ingestorMod ??= import('../lib/doc-ingestor.mjs'));
+
 export interface GentleShellExtensionAPI {
-  on?: (event: string, handler: (ctx: any) => any) => void;
+  on?: (event: string, handler: (...args: any[]) => any) => void;
   registerTool?: (tool: {
     name: string;
     description: string;
@@ -37,47 +42,84 @@ export interface GentleShellExtensionAPI {
 }
 
 export default function memoryCardsExtension(pi: GentleShellExtensionAPI) {
-  const getStore = () => new MemoryCardsStore();
+  const getStore = () => getCachedStore();
 
-  // 1. Auto-inject planned project architecture on session start (zero code scanning, <= 2,500 B)
+  // 1. Runtime hooks: session_start (fast precomputed brief) + before_agent_start (skill-registry interception)
   if (typeof pi.on === 'function') {
-    pi.on('session_start', (ctx: any) => {
+    pi.on('session_start', async (arg1: any, arg2?: any) => {
       try {
-        const store = getStore();
+        const ctx = arg2 || arg1 || {};
         const cwd = ctx?.cwd || process.cwd();
-        const brief = getProjectBrief(store, cwd, { isCwd: true, budgetBytes: 2500 });
-        const catalog = buildCatalog(store, { compact: true });
+        const store = getStore();
+        const { buildPrecomputedSessionInjection } = await loadInterceptor();
+        const injection = buildPrecomputedSessionInjection(store, cwd);
 
-        const injectedBlocks: string[] = [];
-        if (brief.found) {
-          injectedBlocks.push(
-            `<memory_cards_project_architecture project="${brief.projectKey}" bytes="${brief.usedBytes}">\n${brief.brief}\n</memory_cards_project_architecture>`
-          );
+        if (injection.renderedText && typeof ctx?.injectSystemContext === 'function') {
+          ctx.injectSystemContext(injection.renderedText);
         }
-        if (catalog.totals.cards > 0) {
-          injectedBlocks.push(
-            `<memory_cards_catalog_summary skills="${catalog.totals.skills}" user_decisions="${catalog.totals.user_decisions}" knowledge_packs="${catalog.totals.knowledge_packs}" />`
-          );
-        }
+        return {
+          projectBrief: injection.projectBrief,
+          catalogSummary: injection.catalogSummary
+        };
+      } catch {
+        return null;
+      }
+    });
 
-        if (injectedBlocks.length > 0 && typeof ctx?.injectSystemContext === 'function') {
-          ctx.injectSystemContext(injectedBlocks.join('\n\n'));
-        }
-        return { projectBrief: brief, catalogSummary: catalog.totals };
+    pi.on('before_agent_start', async (event: any, ctx?: any) => {
+      try {
+        const cwd = ctx?.cwd || process.cwd();
+        const { interceptBeforeAgentStart } = await loadInterceptor();
+        return interceptBeforeAgentStart(event, {
+          cwd,
+          store: getStore(),
+          masterSkillPath: MASTER_SKILL_PATH,
+          autoSync: true,
+          offload: process.env.MEMORY_CARDS_AUTO_OFFLOAD === '1'
+        });
       } catch {
         return null;
       }
     });
   }
 
-  // 2. Register deterministic tools directly in-process (no stdio MCP subprocesses)
+  // 2. Slash / extension commands for quick registry sync, rollback, and catalog inspection
+  if (typeof pi.registerCommand === 'function') {
+    pi.registerCommand('memory-cards:sync', async (args: any, ctx?: any) => {
+      const { syncSkillsRegistry } = await loadIndexer();
+      return syncSkillsRegistry(getStore(), {
+        cwd: ctx?.cwd || process.cwd(),
+        sourceDirs: args?.sourceDirs,
+        offload: Boolean(args?.offload),
+        force: Boolean(args?.force)
+      });
+    });
+
+    pi.registerCommand('memory-cards:restore', async (args: any) => {
+      const { restoreSkillsFromVault } = await loadIndexer();
+      return restoreSkillsFromVault(getStore(), {
+        skill: args?.skill,
+        targetDir: args?.targetDir
+      });
+    });
+
+    pi.registerCommand('memory-cards:catalog', async () => {
+      const { buildCatalog } = await loadCatalog();
+      return buildCatalog(getStore(), { compact: true });
+    });
+  }
+
+  // 3. Register deterministic tools directly in-process (no stdio MCP subprocesses)
   if (typeof pi.registerTool === 'function') {
     pi.registerTool({
       name: 'memory_cards_catalog',
       description:
         'Returns the compact JSON routing table of all indexed agent skills, user architecture decisions, project bindings, and RAG-less knowledge packs.',
       parameters: { type: 'object', properties: {} },
-      execute: () => buildCatalog(getStore(), { compact: true })
+      execute: async () => {
+        const { buildCatalog } = await loadCatalog();
+        return buildCatalog(getStore(), { compact: true });
+      }
     });
 
     pi.registerTool({
@@ -182,7 +224,10 @@ export default function memoryCardsExtension(pi: GentleShellExtensionAPI) {
         },
         required: ['title', 'architecture']
       },
-      execute: (params: any) => saveUserArchitectureDecision(getStore(), params)
+      execute: async (params: any) => {
+        const { saveUserArchitectureDecision } = await loadArchitecture();
+        return saveUserArchitectureDecision(getStore(), params);
+      }
     });
 
     pi.registerTool({
@@ -201,26 +246,53 @@ export default function memoryCardsExtension(pi: GentleShellExtensionAPI) {
         },
         required: ['project', 'summary']
       },
-      execute: (params: any) => bindProjectArchitecture(getStore(), params)
+      execute: async (params: any) => {
+        const { bindProjectArchitecture } = await loadArchitecture();
+        return bindProjectArchitecture(getStore(), params);
+      }
     });
 
     pi.registerTool({
       name: 'memory_cards_index_skills',
       description:
-        'Indexes loose skill folders into Memory Cards + Vault (preserving all scripts/assets) and optionally offloads loose SKILL.md files from autoload.',
+        'Delta-syncs loose skill folders into Memory Cards + Vault using manifest.json (sha256 + mtimeMs fast-path < 5 ms) and optionally offloads loose SKILL.md files from autoload.',
       parameters: {
         type: 'object',
         properties: {
           sourceDirs: { type: 'array', items: { type: 'string' } },
-          offload: { type: 'boolean' }
-        },
-        required: ['sourceDirs']
+          offload: { type: 'boolean' },
+          force: { type: 'boolean' }
+        }
       },
-      execute: (params: any) =>
-        indexSkillsDirectory(getStore(), {
-          sourceDirs: params.sourceDirs,
-          offload: Boolean(params.offload)
-        })
+      execute: async (params: any, ctx?: any) => {
+        const { syncSkillsRegistry } = await loadIndexer();
+        return syncSkillsRegistry(getStore(), {
+          sourceDirs: params?.sourceDirs,
+          cwd: ctx?.cwd || process.cwd(),
+          offload: Boolean(params?.offload),
+          force: Boolean(params?.force)
+        });
+      }
+    });
+
+    pi.registerTool({
+      name: 'memory_cards_restore_skills',
+      description:
+        'Rollback command: restores offloaded skills from ~/.memory-cards/skills-vault/ back to their original autoload directories (or a custom targetDir).',
+      parameters: {
+        type: 'object',
+        properties: {
+          skill: { type: 'string' },
+          targetDir: { type: 'string' }
+        }
+      },
+      execute: async (params: any) => {
+        const { restoreSkillsFromVault } = await loadIndexer();
+        return restoreSkillsFromVault(getStore(), {
+          skill: params?.skill,
+          targetDir: params?.targetDir
+        });
+      }
     });
 
     pi.registerTool({
@@ -237,7 +309,8 @@ export default function memoryCardsExtension(pi: GentleShellExtensionAPI) {
         },
         required: ['inputPath', 'pack']
       },
-      execute: (params: any) => {
+      execute: async (params: any) => {
+        const { ingestTechnicalDocs, exportKnowledgePack } = await loadDocIngestor();
         const store = getStore();
         const ingested = ingestTechnicalDocs(store, params);
         const exported = params.exportPath
@@ -248,14 +321,37 @@ export default function memoryCardsExtension(pi: GentleShellExtensionAPI) {
     });
 
     pi.registerTool({
+      name: 'memory_cards_validate_pack',
+      description:
+        'Validates a RAG-less .mcpack.json knowledge pack (schema, <= 4 KB card budgets, link referential integrity, DAG acyclicity on requires/extends, and checksum).',
+      parameters: {
+        type: 'object',
+        properties: {
+          filePath: { type: 'string' },
+          maxCardBytes: { type: 'number' }
+        },
+        required: ['filePath']
+      },
+      execute: async (params: any) => {
+        const { validateKnowledgePack } = await loadDocIngestor();
+        return validateKnowledgePack(params.filePath, {
+          maxCardBytes: params.maxCardBytes ?? DEFAULT_BUDGET_BYTES
+        });
+      }
+    });
+
+    pi.registerTool({
       name: 'memory_cards_mount_pack',
-      description: 'Mounts a portable .mcpack.json knowledge brain into this agent store.',
+      description: 'Validates and mounts a portable .mcpack.json knowledge brain into this agent store.',
       parameters: {
         type: 'object',
         properties: { filePath: { type: 'string' } },
         required: ['filePath']
       },
-      execute: (params: any) => mountKnowledgePack(getStore(), params.filePath)
+      execute: async (params: any) => {
+        const { mountKnowledgePack } = await loadDocIngestor();
+        return mountKnowledgePack(getStore(), params.filePath);
+      }
     });
   }
 }

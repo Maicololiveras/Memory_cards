@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { MemoryCardsStore, DEFAULT_BUDGET_BYTES } from '../lib/store.mjs';
+import { getCachedStore, DEFAULT_BUDGET_BYTES } from '../lib/store.mjs';
 import { buildCatalog } from '../lib/catalog.mjs';
-import { indexSkillsDirectory } from '../lib/skill-indexer.mjs';
+import {
+  indexSkillsDirectory,
+  syncSkillsRegistry,
+  restoreSkillsFromVault
+} from '../lib/skill-indexer.mjs';
 import {
   saveUserArchitectureDecision,
   bindProjectArchitecture,
@@ -12,7 +16,8 @@ import {
 import {
   ingestTechnicalDocs,
   exportKnowledgePack,
-  mountKnowledgePack
+  mountKnowledgePack,
+  validateKnowledgePack
 } from '../lib/doc-ingestor.mjs';
 
 function parseArgs(argv) {
@@ -43,7 +48,7 @@ function splitCsv(val) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const cmd = args._[0] || 'help';
-  const store = new MemoryCardsStore({
+  const store = getCachedStore({
     homeDir: args.home || process.env.MEMORY_CARDS_HOME,
     dbPath: args.db || process.env.MEMORY_CARDS_DB
   });
@@ -87,14 +92,38 @@ function main() {
     case 'index-skills': {
       const sourceDirs = splitCsv(args.from || args.source);
       if (sourceDirs.length === 0) {
-        console.error('Usage: memory-cards-ext index-skills --from <dir1,dir2> [--vault <dir>] [--offload]');
+        console.error('Usage: memory-cards-ext index-skills --from <dir1,dir2> [--vault <dir>] [--offload] [--force]');
         process.exit(1);
       }
       const report = indexSkillsDirectory(store, {
         sourceDirs,
         vaultDir: args.vault,
         offload: Boolean(args.offload),
+        force: Boolean(args.force),
         maxChunkBytes: args['max-chunk'] ? Number(args['max-chunk']) : 2600
+      });
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'sync-skills': {
+      const sourceDirs = splitCsv(args.from || args.source);
+      const report = syncSkillsRegistry(store, {
+        sourceDirs: sourceDirs.length > 0 ? sourceDirs : undefined,
+        cwd: args.cwd || process.cwd(),
+        vaultDir: args.vault,
+        offload: Boolean(args.offload),
+        force: Boolean(args.force),
+        maxChunkBytes: args['max-chunk'] ? Number(args['max-chunk']) : 2600
+      });
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'restore-skills': {
+      const report = restoreSkillsFromVault(store, {
+        skill: args.skill || args._[1],
+        targetDir: args.to || args.target
       });
       console.log(JSON.stringify(report, null, 2));
       return;
@@ -178,6 +207,20 @@ function main() {
       return;
     }
 
+    case 'validate-pack': {
+      const file = args.file || args._[1];
+      if (!file) {
+        console.error('Usage: memory-cards-ext validate-pack --file <pack.mcpack.json> [--max-bytes 4000]');
+        process.exit(1);
+      }
+      const report = validateKnowledgePack(path.resolve(file), {
+        maxCardBytes: args['max-bytes'] ? Number(args['max-bytes']) : DEFAULT_BUDGET_BYTES
+      });
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.valid) process.exit(1);
+      return;
+    }
+
     case 'mount-pack': {
       const file = args.file || args._[1];
       if (!file) {
@@ -194,16 +237,19 @@ function main() {
         'memory-cards-ext v0.2.0 (zero-dependency Gentle Shell extension CLI)',
         '',
         'Commands:',
-        '  catalog        Emit compact JSON routing table (agent_skills, user_decisions, knowledge_packs)',
-        '  resolve        Deterministic BM25 + DAG resolution (<= 4,000 B budget)',
-        '  get            Fetch a single card by exact ID',
-        '  index-skills   Index skills into Memory Cards + Vault (preserves scripts/assets; --offload removes loose autoload)',
-        '  save-decision  Save a personal user architecture decision (plane: user_decision)',
-        '  bind-project   Bind a project to its planned architecture for auto-injection on session start',
-        '  project-brief  Emit the compact project architecture brief for a project or cwd',
-        '  ingest-docs    Convert technical docs/playbooks into a RAG-less linked knowledge pack',
-        '  export-pack    Export a portable .mcpack.json brain for dedicated agents (e.g., WhatsApp support)',
-        '  mount-pack     Mount a .mcpack.json brain into this Memory Cards store'
+        '  catalog         Emit compact JSON routing table (agent_skills, user_decisions, knowledge_packs)',
+        '  resolve         Deterministic BM25 + DAG resolution (<= 4,000 B budget)',
+        '  get             Fetch a single card by exact ID',
+        '  index-skills    Index skills into Memory Cards + Vault (preserves scripts/assets; --offload removes loose autoload)',
+        '  sync-skills     Delta-only skill sync using manifest.json (sha256 + mtimeMs, < 5 ms fast-path)',
+        '  restore-skills  Rollback: restore offloaded skills from Vault back to their original autoload directories',
+        '  save-decision   Save a personal user architecture decision (plane: user_decision)',
+        '  bind-project    Bind a project to its planned architecture for auto-injection on session start',
+        '  project-brief   Emit the compact project architecture brief for a project or cwd',
+        '  ingest-docs     Convert technical docs/playbooks into a RAG-less linked knowledge pack',
+        '  export-pack     Export a portable .mcpack.json brain for dedicated agents (e.g., WhatsApp support)',
+        '  validate-pack   Validate a .mcpack.json pack (schema, <= 4 KB budgets, link integrity, DAG acyclicity, checksum)',
+        '  mount-pack      Validate and mount a .mcpack.json brain into this Memory Cards store'
       ].join('\n'));
     }
   }

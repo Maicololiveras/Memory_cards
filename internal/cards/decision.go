@@ -39,6 +39,7 @@ func coverage(intent []string, text string) map[string]bool {
 	}
 	return matched
 }
+
 func addsEvidence(a, b map[string]bool) bool {
 	for w := range a {
 		if !b[w] {
@@ -51,16 +52,30 @@ func addsEvidence(a, b map[string]bool) bool {
 // A runner-up activating a different part of the request is a competing
 // intent. A near tie with identical activation evidence remains ambiguous.
 // A strict superset of matched terms can disambiguate even a near tie.
-func decideResolution(intent []string, ranked []decisionCandidate) string {
+// If ranked[0] lacks activation evidence (body-only match) while ranked[1]
+// carries explicit activation evidence at >= 55% of ranked[0].score, ranked[1]
+// is conditionally promoted; single body-only hits still abstain as no_match.
+func selectDecision(intent []string, ranked []decisionCandidate) (string, int) {
 	if len(ranked) == 0 || ranked[0].score < minScore {
-		return "no_match"
+		return "no_match", -1
 	}
+	winnerIdx := 0
 	leader := ranked[0]
 	first := coverage(intent, leader.activation)
 	if len(first) == 0 {
-		return "no_match"
+		if len(ranked) > 1 && ranked[1].score >= minScore && ranked[1].score >= 0.55*leader.score {
+			second := coverage(intent, ranked[1].activation)
+			if len(second) > 0 {
+				winnerIdx = 1
+				leader = ranked[1]
+				first = second
+			}
+		}
+		if len(first) == 0 {
+			return "no_match", -1
+		}
 	}
-	for _, runner := range ranked[1:] {
+	for _, runner := range ranked[winnerIdx+1:] {
 		if runner.score < minScore {
 			continue
 		}
@@ -71,11 +86,16 @@ func decideResolution(intent []string, ranked []decisionCandidate) string {
 			continue
 		}
 		if addsEvidence(other, first) {
-			return "candidates"
+			return "candidates", -1
 		}
 		if !addsEvidence(first, other) && (leader.score-runner.score)/leader.score < 0.20 {
-			return "candidates"
+			return "candidates", -1
 		}
 	}
-	return "resolved"
+	return "resolved", winnerIdx
+}
+
+func decideResolution(intent []string, ranked []decisionCandidate) string {
+	status, _ := selectDecision(intent, ranked)
+	return status
 }

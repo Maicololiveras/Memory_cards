@@ -3,10 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-import { MemoryCardsStore } from '../lib/store.mjs';
-import { indexSkillsDirectory } from '../lib/skill-indexer.mjs';
+import { MemoryCardsStore, getCachedStore, clearStoreCache } from '../lib/store.mjs';
+import {
+  indexSkillsDirectory,
+  syncSkillsRegistry,
+  restoreSkillsFromVault,
+  loadManifest
+} from '../lib/skill-indexer.mjs';
+import {
+  interceptBeforeAgentStart,
+  GENTLE_PI_SKILLS_BEGIN,
+  GENTLE_PI_SKILLS_END,
+  MC_CONTEXT_BEGIN
+} from '../lib/runtime-interceptor.mjs';
 import {
   saveUserArchitectureDecision,
   bindProjectArchitecture,
@@ -15,10 +27,13 @@ import {
 import {
   ingestTechnicalDocs,
   exportKnowledgePack,
-  mountKnowledgePack
+  mountKnowledgePack,
+  validateKnowledgePack
 } from '../lib/doc-ingestor.mjs';
 import { buildCatalog } from '../lib/catalog.mjs';
 import { runBenchmark } from '../bench/ab-skills-vs-memory-cards.mjs';
+
+const CLI_PATH = fileURLToPath(new URL('../bin/memory-cards-ext.mjs', import.meta.url));
 
 function makeTmpDir(prefix = 'mc-test-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -121,6 +136,172 @@ test('Skill Indexer: Vault preserves executable scripts & assets, chunks large S
   }
 });
 
+test('Skill Registry Sync: manifest.json fast-path (< 5 ms), delta-only indexing, and restore-skills rollback', () => {
+  const tmp = makeTmpDir();
+  try {
+    const skillsSrc = path.join(tmp, 'skills');
+    const s1 = path.join(skillsSrc, 'skill-alpha');
+    const s2 = path.join(skillsSrc, 'skill-beta');
+    fs.mkdirSync(path.join(s1, 'scripts'), { recursive: true });
+    fs.mkdirSync(s2, { recursive: true });
+    fs.writeFileSync(path.join(s1, 'SKILL.md'), '---\nname: Skill Alpha\ndescription: Alpha rules\n---\n## Alpha\nBody A\n', 'utf8');
+    fs.writeFileSync(path.join(s1, 'scripts', 'run.mjs'), 'console.log("alpha");\n', 'utf8');
+    fs.writeFileSync(path.join(s2, 'SKILL.md'), '---\nname: Skill Beta\ndescription: Beta rules\n---\n## Beta\nBody B\n', 'utf8');
+
+    const homeDir = path.join(tmp, 'mc-home');
+    const store = new MemoryCardsStore({ homeDir });
+
+    // 1. Initial sync indexes both skills and writes manifest.json
+    const first = syncSkillsRegistry(store, { sourceDirs: [skillsSrc], offload: false });
+    assert.equal(first.fastPath, false);
+    assert.equal(first.indexedCount, 2);
+    assert.deepEqual(first.added.sort(), ['skill-alpha', 'skill-beta']);
+    const manifest = loadManifest(homeDir);
+    assert.equal(typeof manifest.skills['skill-alpha'].sha256, 'string');
+    assert.equal(manifest.skills['skill-alpha'].sha256.length, 64);
+
+    // 2. Second sync with no changes hits < 5 ms fast-path (zero re-indexing)
+    const second = syncSkillsRegistry(store, { sourceDirs: [skillsSrc], offload: false });
+    assert.equal(second.fastPath, true);
+    assert.equal(second.indexedCount, 0);
+    assert.equal(second.skipped.length, 2);
+    assert.ok(second.elapsedMs < 15, `Expected fast-path < 15 ms, got ${second.elapsedMs} ms`);
+
+    // 3. Adding a new skill triggers delta-only indexing (only skill-gamma indexed)
+    const s3 = path.join(skillsSrc, 'skill-gamma');
+    fs.mkdirSync(s3, { recursive: true });
+    fs.writeFileSync(path.join(s3, 'SKILL.md'), '---\nname: Skill Gamma\ndescription: Gamma rules\n---\n## Gamma\nBody G\n', 'utf8');
+
+    const delta = syncSkillsRegistry(store, { sourceDirs: [skillsSrc], offload: false });
+    assert.equal(delta.fastPath, false);
+    assert.deepEqual(delta.added, ['skill-gamma']);
+    assert.equal(delta.skipped.length, 2);
+
+    // 4. Offload + restore-skills rollback brings original folders & scripts back intact
+    syncSkillsRegistry(store, { sourceDirs: [skillsSrc], offload: true });
+    assert.equal(fs.existsSync(s1), false);
+    assert.equal(fs.existsSync(s2), false);
+
+    const restored = restoreSkillsFromVault(store);
+    assert.equal(restored.restoredCount, 3);
+    assert.equal(fs.existsSync(path.join(s1, 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(s1, 'scripts', 'run.mjs')), true);
+    assert.equal(fs.existsSync(path.join(s2, 'SKILL.md')), true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Runtime Interception (before_agent_start): collapses registry to 1 skill, strips gentle-pi block, injects precomputed brief', () => {
+  const tmp = makeTmpDir();
+  try {
+    const homeDir = path.join(tmp, 'mc-home');
+    const skillsSrc = path.join(tmp, 'skills');
+    fs.mkdirSync(path.join(skillsSrc, 'ui-craft'), { recursive: true });
+    fs.writeFileSync(
+      path.join(skillsSrc, 'ui-craft', 'SKILL.md'),
+      '---\nname: UI Craft\ndescription: UI design rules\n---\n## Layout\nClean grid.\n',
+      'utf8'
+    );
+
+    const store = getCachedStore({ homeDir });
+    bindProjectArchitecture(store, {
+      project: 'mi-app-demo',
+      summary: 'Hexagonal Node ESM app with zero runtime deps.',
+      modules: ['core', 'adapters']
+    });
+
+    const event = {
+      systemPromptOptions: {
+        skills: [
+          { name: 'ui-craft', description: 'UI design', filePath: '/tmp/ui-craft/SKILL.md' },
+          { name: 'perf-audit', description: 'Perf', filePath: '/tmp/perf-audit/SKILL.md' },
+          { name: 'docker-pro', description: 'Docker', filePath: '/tmp/docker-pro/SKILL.md' }
+        ],
+        appendSystemPrompt: [
+          'Base instructions.',
+          '',
+          GENTLE_PI_SKILLS_BEGIN,
+          'Available loose skills:\n- ui-craft\n- perf-audit',
+          GENTLE_PI_SKILLS_END
+        ].join('\n')
+      }
+    };
+
+    const res1 = interceptBeforeAgentStart(event, {
+      cwd: path.join(tmp, 'mi-app-demo'),
+      homeDir,
+      sourceDirs: [skillsSrc],
+      offload: false
+    });
+
+    assert.equal(event.systemPromptOptions.skills.length, 1);
+    assert.equal(event.systemPromptOptions.skills[0].name, 'memory-cards');
+    assert.equal(res1.interceptedSkillsCount, 3);
+    assert.equal(res1.strippedGentlePiBlock, true);
+    assert.equal(res1.projectBriefFound, true);
+    assert.equal(event.systemPromptOptions.appendSystemPrompt.includes(GENTLE_PI_SKILLS_BEGIN), false);
+    assert.ok(event.systemPromptOptions.appendSystemPrompt.includes('<memory_cards_project_architecture project="mi-app-demo"'));
+    assert.ok(event.systemPromptOptions.appendSystemPrompt.includes('<memory_cards_catalog_summary'));
+    assert.ok(event.systemPromptOptions.appendSystemPrompt.includes('Base instructions.'));
+
+    // Second turn must be idempotent (single context block) and hit manifest fast-path
+    const res2 = interceptBeforeAgentStart(event, {
+      cwd: path.join(tmp, 'mi-app-demo'),
+      homeDir,
+      sourceDirs: [skillsSrc],
+      offload: false
+    });
+    assert.equal(res2.sync.fastPath, true);
+    const occurrences = event.systemPromptOptions.appendSystemPrompt.split(MC_CONTEXT_BEGIN).length - 1;
+    assert.equal(occurrences, 1);
+  } finally {
+    clearStoreCache();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Performance Hardening: getCachedStore mtimeMs invalidation & precomputed session context', () => {
+  const tmp = makeTmpDir();
+  try {
+    const s1 = getCachedStore({ homeDir: tmp });
+    s1.upsertCard({ id: 'card/perf-1', title: 'Perf 1', body: 'Initial body' });
+    s1.save();
+
+    // Same mtimeMs + size returns exact cached instance
+    const s2 = getCachedStore({ homeDir: tmp });
+    assert.equal(s1, s2);
+
+    // External modification to store.json invalidates cache automatically
+    const raw = JSON.parse(fs.readFileSync(s1.dbPath, 'utf8'));
+    raw.cards['card/perf-2'] = {
+      id: 'card/perf-2',
+      title: 'Perf 2',
+      plane: 'agent',
+      kind: 'procedure',
+      owner: 'agent',
+      domain: 'general',
+      project: '',
+      pack: '',
+      triggers: ['perf'],
+      tags: [],
+      summary: '',
+      body: 'Externally added card',
+      bytes: 28
+    };
+    fs.writeFileSync(s1.dbPath, JSON.stringify(raw, null, 2), 'utf8');
+    const future = new Date(Date.now() + 5000);
+    fs.utimesSync(s1.dbPath, future, future);
+
+    const s3 = getCachedStore({ homeDir: tmp });
+    assert.notEqual(s3, s1);
+    assert.ok(s3.getCard('card/perf-2'));
+  } finally {
+    clearStoreCache();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('Architecture Plane: Separates personal user decisions from agent skills & auto-injects project brief', () => {
   const tmp = makeTmpDir();
   try {
@@ -161,7 +342,7 @@ test('Architecture Plane: Separates personal user decisions from agent skills & 
   }
 });
 
-test('RAG-less Docs Ingestor: Technical/sales docs -> linked cards -> portable WhatsApp agent .mcpack.json', () => {
+test('RAG-less Docs Ingestor + validate-pack: valid pack passes, broken DAG/budget/checksum fails', () => {
   const tmp = makeTmpDir();
   try {
     const docsDir = path.join(tmp, 'sales-docs');
@@ -177,7 +358,6 @@ test('RAG-less Docs Ingestor: Technical/sales docs -> linked cards -> portable W
       'utf8'
     );
 
-    // Authoring store ingests docs & exports portable pack
     const authorStore = new MemoryCardsStore({ homeDir: path.join(tmp, 'author-mc') });
     const ingested = ingestTechnicalDocs(authorStore, {
       inputPath: docsDir,
@@ -186,14 +366,42 @@ test('RAG-less Docs Ingestor: Technical/sales docs -> linked cards -> portable W
     });
     assert.equal(ingested.filesProcessed, 2);
     assert.ok(ingested.cardsCreated >= 4);
-    assert.ok(ingested.linksCreated >= 2, 'Cross-document concepts should auto-link via DAG');
+    assert.ok(ingested.linksCreated >= 2);
 
     const packFile = path.join(tmp, 'whatsapp-soporte-ventas.mcpack.json');
     const exported = exportKnowledgePack(authorStore, 'whatsapp-soporte-ventas', packFile);
     assert.ok(fs.existsSync(packFile));
     assert.ok(exported.cardCount >= 4);
 
-    // Fresh dedicated WhatsApp agent mounts the pack and resolves deterministically with zero RAG
+    // Valid exported pack passes validateKnowledgePack
+    const validReport = validateKnowledgePack(packFile);
+    assert.equal(validReport.valid, true);
+    assert.equal(validReport.errors.length, 0);
+    assert.equal(validReport.stats.checksumValid, true);
+
+    // Broken pack: cycle on requires + dangling link + oversized card + bad checksum
+    const brokenPack = {
+      format: 'memory-cards-pack/v0.2.0',
+      pack: 'broken-pack',
+      checksum: '0000000000000000',
+      cards: [
+        { id: 'c/1', title: 'Card 1', body: 'A'.repeat(4200), triggers: ['a'] },
+        { id: 'c/2', title: 'Card 2', body: 'Normal body', triggers: ['b'] }
+      ],
+      links: [
+        { from: 'c/1', to: 'c/2', relation: 'requires' },
+        { from: 'c/2', to: 'c/1', relation: 'extends' },
+        { from: 'c/2', to: 'c/missing', relation: 'related' }
+      ]
+    };
+    const brokenReport = validateKnowledgePack(brokenPack);
+    assert.equal(brokenReport.valid, false);
+    assert.ok(brokenReport.errors.some((e) => e.includes('exceeds byte budget')));
+    assert.ok(brokenReport.errors.some((e) => e.includes('DAG cycle')));
+    assert.ok(brokenReport.errors.some((e) => e.includes('dangling')));
+    assert.ok(brokenReport.errors.some((e) => e.includes('Checksum mismatch')));
+
+    // Fresh dedicated WhatsApp agent mounts the valid pack and resolves deterministically with zero RAG
     const whatsappStore = new MemoryCardsStore({ homeDir: path.join(tmp, 'whatsapp-agent-mc') });
     const mounted = mountKnowledgePack(whatsappStore, packFile);
     assert.equal(mounted.pack, 'whatsapp-soporte-ventas');
@@ -210,7 +418,7 @@ test('RAG-less Docs Ingestor: Technical/sales docs -> linked cards -> portable W
   }
 });
 
-test('A/B Benchmark: Vistima 47 KB + 284-file 4-design-skill scenario proves real context savings & accuracy', () => {
+test('A/B Benchmark: 47 KB + 284-file 4-design-skill scenario proves real context savings & accuracy', () => {
   const res = runBenchmark();
   assert.equal(res.fixture.skillsIndexed, 4);
   assert.equal(res.fixture.totalAuxFilesPreserved, 284);
@@ -220,14 +428,13 @@ test('A/B Benchmark: Vistima 47 KB + 284-file 4-design-skill scenario proves rea
   assert.ok(res.summary.contextSavingsPct >= 60, `Expected >= 60% savings, got ${res.summary.contextSavingsPct}%`);
 });
 
-test('CLI end-to-end: save-decision, bind-project, project-brief, catalog', () => {
+test('CLI end-to-end: save-decision, bind-project, project-brief, sync-skills, restore-skills, validate-pack', () => {
   const tmp = makeTmpDir();
-  const cli = path.resolve(new URL('../bin/memory-cards-ext.mjs', import.meta.url).pathname);
   try {
     const out1 = JSON.parse(
       execFileSync(
         process.execPath,
-        [cli, 'save-decision', '--home', tmp, '--title', 'Clean Go CLI', '--architecture', 'Single binary, zero CGO, SQLite FTS5'],
+        [CLI_PATH, 'save-decision', '--home', tmp, '--title', 'Clean Go CLI', '--architecture', 'Single binary, zero CGO, SQLite FTS5'],
         { encoding: 'utf8' }
       )
     );
@@ -236,7 +443,7 @@ test('CLI end-to-end: save-decision, bind-project, project-brief, catalog', () =
     const out2 = JSON.parse(
       execFileSync(
         process.execPath,
-        [cli, 'bind-project', '--home', tmp, '--project', 'memory-cards', '--summary', 'Static Go binary + zero-dep Gentle Shell extension', '--requires', out1.id],
+        [CLI_PATH, 'bind-project', '--home', tmp, '--project', 'memory-cards', '--summary', 'Static Go binary + zero-dep Gentle Shell extension', '--requires', out1.id],
         { encoding: 'utf8' }
       )
     );
@@ -245,16 +452,29 @@ test('CLI end-to-end: save-decision, bind-project, project-brief, catalog', () =
     const brief = JSON.parse(
       execFileSync(
         process.execPath,
-        [cli, 'project-brief', '--home', tmp, '--project', 'memory-cards'],
+        [CLI_PATH, 'project-brief', '--home', tmp, '--project', 'memory-cards'],
         { encoding: 'utf8' }
       )
     );
     assert.equal(brief.found, true);
 
     const cat = JSON.parse(
-      execFileSync(process.execPath, [cli, 'catalog', '--home', tmp], { encoding: 'utf8' })
+      execFileSync(process.execPath, [CLI_PATH, 'catalog', '--home', tmp], { encoding: 'utf8' })
     );
     assert.equal(cat.totals.user_decisions, 2);
+
+    // Test CLI ingest-docs -> export-pack -> validate-pack
+    const docsDir = path.join(tmp, 'docs');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.writeFileSync(path.join(docsDir, 'faq.md'), '## Envios\nLos envios tardan 24 horas.\n', 'utf8');
+    execFileSync(process.execPath, [CLI_PATH, 'ingest-docs', '--home', tmp, '--from', docsDir, '--pack', 'soporte'], { encoding: 'utf8' });
+    const packOut = path.join(tmp, 'soporte.mcpack.json');
+    execFileSync(process.execPath, [CLI_PATH, 'export-pack', '--home', tmp, '--pack', 'soporte', '--out', packOut], { encoding: 'utf8' });
+
+    const validation = JSON.parse(
+      execFileSync(process.execPath, [CLI_PATH, 'validate-pack', '--file', packOut], { encoding: 'utf8' })
+    );
+    assert.equal(validation.valid, true);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

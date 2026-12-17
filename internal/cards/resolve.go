@@ -4,10 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-
 	"errors"
 	"regexp"
-
 	"strings"
 )
 
@@ -103,12 +101,16 @@ func (s *Store) Resolve(ctx context.Context, in ResolveInput) (Resolution, error
 		return out, err
 	}
 	rows.Close()
-	out.Status = decideResolution(intentTokens, ranked)
+	status, winnerIdx := selectDecision(intentTokens, ranked)
+	out.Status = status
 	if out.Status == "no_match" {
 		out.Candidates = nil
 	}
 	if out.Status != "resolved" {
 		return out, nil
+	}
+	if winnerIdx > 0 {
+		out.Candidates[0], out.Candidates[winnerIdx] = out.Candidates[winnerIdx], out.Candidates[0]
 	}
 	rootID := out.Candidates[0].ID
 	var root Card

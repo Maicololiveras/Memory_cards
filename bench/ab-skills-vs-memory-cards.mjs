@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MemoryCardsStore, byteLength } from '../lib/store.mjs';
 import { indexSkillsDirectory } from '../lib/skill-indexer.mjs';
 import { buildCatalog } from '../lib/catalog.mjs';
@@ -96,9 +97,9 @@ export function runBenchmark() {
     const { skillsDir, skillSizes } = createFixture(tmpDir);
     const totalSkillMdBytes = Object.values(skillSizes).reduce((a, b) => a + b, 0);
 
-    // Master skill size (the ONLY skill left in autoload)
-    const masterSkillPath = path.resolve(new URL('../skills/memory-cards/SKILL.md', import.meta.url).pathname);
-    const masterSkillBytes = fs.existsSync(masterSkillPath) ? byteLength(fs.readFileSync(masterSkillPath, 'utf8')) : 1850;
+    // Master skill size (the ONLY skill left in autoload) — Windows-safe via fileURLToPath
+    const masterSkillPath = fileURLToPath(new URL('../skills/memory-cards/SKILL.md', import.meta.url));
+    const masterSkillBytes = fs.existsSync(masterSkillPath) ? byteLength(fs.readFileSync(masterSkillPath, 'utf8')) : 640;
 
     // Index into Memory Cards + Vault with offload=true
     const store = new MemoryCardsStore({ homeDir: path.join(tmpDir, 'mc-home') });
@@ -190,7 +191,10 @@ export function runBenchmark() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isDirectEntry =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectEntry) {
   const result = runBenchmark();
   console.log(JSON.stringify(result, null, 2));
 }
