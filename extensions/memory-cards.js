@@ -47,7 +47,8 @@ export default function memoryCardsExtension(pi) {
 
   function canRead(card) {
     if (!card || card.project !== project) return false;
-    if (card.plane === 'user_decision') return card.owner === 'user';
+    if (card.plane === 'user_decision') return card.owner === 'user' ||
+      (card.owner === 'team' && card.provenance?.format === 'memory-cards/team-decisions/v1');
     if (card.plane !== 'agent' || !card.sourceDigest || !card.tags?.includes('approved-skill')) return false;
     if (card.sourceKind === 'explicit-directory') return true;
     return eligibleSources.has(card.sourcePath);

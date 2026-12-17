@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { createTeamDecisionHandoff, importTeamDecisionHandoff } from '../lib/decision-handoff.mjs';
 import { directoryInventory, projectIdentity, importApprovedSkills, restoreVerifiedSkill } from '../lib/skill-library.mjs';
 import path from 'node:path';
 import { getCachedStore, DEFAULT_BUDGET_BYTES } from '../lib/store.mjs';
@@ -87,6 +88,23 @@ function main() {
   });
 
   switch (cmd) {
+    case 'export-team-decisions': {
+      if (typeof args['project-dir'] !== 'string') throw new Error('--project-dir is required');
+      if (args.apply && typeof args.out !== 'string') throw new Error('--out is required with --apply');
+      const report = createTeamDecisionHandoff(store, { project: projectIdentity(args['project-dir']),
+        allow: splitCsv(args.allow), output: args.apply ? args.out : undefined });
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'import-team-decisions': {
+      if (typeof args['project-dir'] !== 'string' || typeof args.file !== 'string') throw new Error('--project-dir and --file are required');
+      const report = importTeamDecisionHandoff(store, { project: projectIdentity(args['project-dir']),
+        input: args.file, sourceProject: args['source-project'], checksum: args.checksum, apply: args.apply === true });
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
     case 'skill-inventory':
     case 'skill-import': {
       const roots = splitCsv(args.from);
@@ -297,6 +315,8 @@ function main() {
         `  install         Idempotent multi-agent wiring (${SUPPORTED_TARGETS.join(',')}) for gentle-ai communitytool`,
         '  uninstall       Cleanly remove memory-cards entries from target agent configs',
         '  --version       Print CLI version',
+        '  export-team-decisions   Preview or explicitly export reviewed worktree decisions',
+        '  import-team-decisions   Verify and opt in to a local team-decision handoff',
         '  skill-inventory   Preview IDs for explicit directories and a worktree',
         '  skill-import      Copy only approved skill IDs without changing originals',
         '  restore-verified-skill  Verify and copy an imported snapshot to a new folder',

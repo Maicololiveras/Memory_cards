@@ -70,3 +70,20 @@ fragmento o resumen de una skill larga, devuelve `source_required` y remite a
 El smoke de rendimiento del código usa 2.000 tarjetas sintéticas y 30 consultas
 en caliente; verifica equivalencia de estado e IDs y no mide tokens ni tiempo de modelo.
 Compáralo con `node bench/query-cache.mjs /ruta/checkout-base/lib/store.mjs`.
+
+## Compartir decisiones aprobadas sin un servidor
+
+`export-team-decisions --project-dir RUTA` muestra solo los IDs, títulos y revisiones
+de decisiones creadas por el dueño en ese worktree. No incluye decisiones personales
+por defecto, decisiones de otros proyectos ni contenido ya importado de terceros.
+Después de revisar el texto, pasa `--allow ID@REV[,ID@REV] --out EQUIPO.json --apply`
+al mismo comando. Sin `--apply` solo se muestra la vista previa. No se sube ni se envía
+nada; comparte el archivo únicamente por el medio y con el equipo que autorizaste.
+Comparte también `sourceProject` y `checksum` por un canal autenticado: el checksum
+detecta alteraciones, no demuestra quién escribió el contenido.
+
+El receptor hace `import-team-decisions --project-dir SU_RUTA --file EQUIPO.json`
+para revisar. Para aceptar explícitamente, añade `--source-project ORIGEN --checksum SHA256 --apply`.
+Se conserva el origen y la revisión. Una importación distinta no reemplaza la ya
+aceptada. Las tarjetas del equipo aparecen como referencias, no autorizan comandos
+ni sustituyen la política del host o las decisiones del dueño. La consulta sigue siendo local y por demanda.
