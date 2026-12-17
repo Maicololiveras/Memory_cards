@@ -18,7 +18,8 @@ try {
   const launcher = path.join(modules, '.bin', process.platform === 'win32' ? 'memory-cards-ext.cmd' : 'memory-cards-ext');
   assert.ok(fs.existsSync(launcher), 'npm generated a platform launcher');
   const cli = path.join(app, packageJSON.bin['memory-cards-ext']);
-  const output = execFileSync(process.execPath, [cli, '--version'], { cwd: temp, encoding: 'utf8' });
+  assert.ok(fs.existsSync(cli));
+  const output = npm(['exec', '--offline', '--', 'memory-cards-ext', '--version'], temp);
   assert.equal(output.trim(), packageJSON.version);
   const entry = await import(pathToFileURL(path.join(app, packageJSON.pi.extensions[0])).href);
   assert.equal(typeof entry.default, 'function');

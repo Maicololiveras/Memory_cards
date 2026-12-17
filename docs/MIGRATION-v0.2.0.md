@@ -51,3 +51,15 @@ una receta obligatoria incompleta como válida. Comprueba también que otra carp
 el mismo nombre no obtiene las decisiones. Mide tiempo real, calidad y tokens frente
 al mismo caso sin Cards. La matriz automatiza Go, Node y empaquetado; no equivale a que
 cada cliente de escritorio y cada modelo hayan pasado pruebas reales.
+
+Para repetir el smoke del host sin credenciales ni red, apunta
+`MEMORY_CARDS_PI_PACKAGE_DIR` a la carpeta instalada de `@earendil-works/pi-coding-agent`
+(verificado con Pi 1.8.0), y ejecuta `npm run test:pi-host` desde el repositorio.
+El proveedor de prueba es interno, usa un perfil temporal y comprueba una llamada
+real de Pi y la visibilidad de una skill del host. Para listas grandes de importación
+por CLI, `skill-import --allow-file IDs.txt` acepta un ID revisado por línea.
+
+El banco JSON rechaza escritores concurrentes y no restablece un archivo ilegible.
+Ante un bloqueo dejado por un proceso que se cerró de forma abrupta, conserva una
+copia y confirma que ningún escritor sigue vivo antes de intervenir en el archivo de
+bloqueo. El runtime solo lee el banco, no lo escribe durante los turnos.

@@ -26,7 +26,8 @@
     "test": "node --test tests/*.test.mjs",
     "bench": "node bench/ab-skills-vs-memory-cards.mjs",
     "catalog": "node bin/memory-cards-ext.mjs catalog",
-    "test:package": "node tests/package-smoke.mjs"
+    "test:package": "node tests/package-smoke.mjs",
+    "test:pi-host": "node tests/pi-host-smoke.mjs"
   },
   "engines": {
     "node": ">=18.0.0"

@@ -93,7 +93,9 @@ function main() {
       if (!roots.length || typeof args['project-dir'] !== 'string') throw new Error('--from and --project-dir are required');
       const project = projectIdentity(args['project-dir']);
       const report = importApprovedSkills(store, project, directoryInventory(roots), {
-        apply: cmd === 'skill-import' && !args['dry-run'], allow: splitCsv(args.allow)
+        apply: cmd === 'skill-import' && !args['dry-run'], allow: typeof args['allow-file'] === 'string'
+          ? fs.readFileSync(args['allow-file'], 'utf8').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+          : splitCsv(args.allow)
       });
       console.log(JSON.stringify(report, null, 2));
       return;

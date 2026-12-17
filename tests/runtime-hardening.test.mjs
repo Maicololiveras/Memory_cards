@@ -135,3 +135,22 @@ test('host inventory preserves protected and invalid entries without reading dis
   assert.equal(item.length, 1);
   assert.equal(item[0].protected, true);
 });
+
+test('store fails closed on concurrent writers and preserves a malformed file', t => {
+  const homeDir = setup(t);
+  const first = new MemoryCardsStore({ homeDir });
+  const stale = new MemoryCardsStore({ homeDir });
+  first.upsertCard({ id: 'first', title: 'First', body: 'wins' });
+  first.save();
+  stale.upsertCard({ id: 'stale', title: 'Stale', body: 'cannot overwrite' });
+  assert.throws(() => stale.save(), /changed/);
+  assert.ok(new MemoryCardsStore({ homeDir }).getCard('first'));
+  const lock = first.dbPath + '.lock';
+  fs.writeFileSync(lock, 'held');
+  assert.throws(() => first.save(), /busy/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), 'held');
+  fs.unlinkSync(lock);
+  fs.writeFileSync(first.dbPath, '{bad');
+  assert.throws(() => new MemoryCardsStore({ homeDir }), /keep it intact/);
+  assert.equal(fs.readFileSync(first.dbPath, 'utf8'), '{bad');
+});
