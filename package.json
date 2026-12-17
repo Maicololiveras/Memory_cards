@@ -3,6 +3,15 @@
   "version": "0.2.0",
   "description": "Zero-dependency Gentle Shell extension & deterministic procedural brain: single master skill, skills vault indexer, personal/project architecture plane, and RAG-less knowledge packs.",
   "type": "module",
+  "keywords": [
+    "gentle-shell-package",
+    "gentle-shell-extension",
+    "gentle-hub-project",
+    "pi-package",
+    "gentle-shell",
+    "gentle-ai",
+    "memory-cards"
+  ],
   "bin": {
     "memory-cards-ext": "./bin/memory-cards-ext.mjs"
   },
