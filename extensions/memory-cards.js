@@ -24,19 +24,21 @@ export default function memoryCardsExtension(pi) {
   };
   let registry = [];
   let registryReady = false;
+  let eligibleSources = new Set();
 
   pi.on('session_start', () => {
     registry = [];
-    registryReady = false;
+    eligibleSources = new Set();    registryReady = false;
   });
   pi.on('before_agent_start', (event, ctx) => {
     const options = event?.systemPromptOptions;
     if (!active(ctx) || !Array.isArray(options?.skills)) {
       registry = [];
-      registryReady = false;
+      eligibleSources = new Set();      registryReady = false;
       return;
     }
     registry = resolvedInventory(options.skills);
+    eligibleSources = new Set(registry.filter(entry => !entry.protected).map(entry => entry.filePath));
     registryReady = true;
     // Append a small routing hint; never replace the host skill list or registry block.
     const current = String(options.appendSystemPrompt || '');
@@ -48,7 +50,7 @@ export default function memoryCardsExtension(pi) {
     if (card.plane === 'user_decision') return card.owner === 'user';
     if (card.plane !== 'agent' || !card.sourceDigest || !card.tags?.includes('approved-skill')) return false;
     if (card.sourceKind === 'explicit-directory') return true;
-    return registry.some(entry => !entry.protected && entry.filePath === card.sourcePath);
+    return eligibleSources.has(card.sourcePath);
   }
 
   pi.registerTool({
@@ -61,9 +63,12 @@ export default function memoryCardsExtension(pi) {
     execute: async (_id, params, _signal, _update, ctx) => {
       if (!active(ctx) || !registryReady) return result({ status: 'unavailable', reason: 'inactive_registry' });
       const outcome = getCachedStore().resolve(params.query, { project, strictProject: true, plane: params.plane,
-        budgetBytes: params.budgetBytes ?? DEFAULT_BUDGET_BYTES, visible: canRead });
+        budgetBytes: params.budgetBytes ?? DEFAULT_BUDGET_BYTES, visible: canRead, abstainAmbiguous: true });
+      if (outcome.status === 'ambiguous') return result({ status: 'ambiguous', candidates: outcome.candidates });
+      const requiredSources = outcome.cards.filter(card => card.sourceOnly && (card.role === 'primary' || card.role === 'requires'));
+      if (requiredSources.length) return result({ status: 'source_required', sources: [...new Set(requiredSources.map(card => card.sourcePath))] });
       return result({ status: outcome.status, reason: outcome.reason, usedBytes: outcome.usedBytes, missing: outcome.missing?.length ?? 0,
-        cards: outcome.cards.map((card) => ({ id: card.id, role: card.role, rendered: card.rendered })) });
+        cards: outcome.cards.filter(card => !card.sourceOnly).map((card) => ({ id: card.id, role: card.role, rendered: card.rendered })) });
     }
   });
 
@@ -78,6 +83,7 @@ export default function memoryCardsExtension(pi) {
       const card = store.getCard(args.id);
       if (!canRead(card)) return result({ status: 'no_match' });
       if (store.getOutgoingLinks(card.id, ['requires']).length > 0) return result({ status: 'incomplete', reason: 'use_resolve_for_prerequisites' });
+      if (card.sourceOnly) return result({ status: 'source_required', sources: [card.sourcePath] });
       if (card.bytes > DEFAULT_BUDGET_BYTES) return result({ status: 'budget_exceeded' });
       return result({ status: 'matched', id: card.id, revision: card.revision, text: store.formatCardForContext(card) });
     }

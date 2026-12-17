@@ -154,3 +154,23 @@ test('store fails closed on concurrent writers and preserves a malformed file', 
   assert.throws(() => new MemoryCardsStore({ homeDir }), /keep it intact/);
   assert.equal(fs.readFileSync(first.dbPath, 'utf8'), '{bad');
 });
+
+test('same-name approved skills abstain and large procedures retain the original entry point', async t => {
+  const root = setup(t);
+  const one = makeSkill(root, 'source-one/layout', 'Use the green grid.');
+  const two = makeSkill(root, 'source-two/layout', 'Use the orange grid.');
+  const longDir = path.join(root, 'long');
+  fs.mkdirSync(longDir);
+  fs.writeFileSync(path.join(longDir, 'SKILL.md'), '---\nname: full-runbook\ndescription: special recovery runbook\n---\n' + 'step '.repeat(800));
+  const inventory = directoryInventory([one, two, longDir]);
+  const store = new MemoryCardsStore({ homeDir: path.join(root, 'home') });
+  const project = projectIdentity(root);
+  const plan = importApprovedSkills(store, project, inventory);
+  importApprovedSkills(store, project, inventory, { allow: plan.skills.map(item => item.id), apply: true });
+  const ambiguous = store.resolve('prepare layout', { project, abstainAmbiguous: true });
+  assert.equal(ambiguous.status, 'ambiguous');
+  assert.equal(ambiguous.candidates.length, 2);
+  const fixture = store.resolve('full-runbook', { project }).cards[0];
+  assert.equal(fixture.sourceOnly, true);
+  assert.equal(fixture.sourcePath, path.join(longDir, 'SKILL.md'));
+});

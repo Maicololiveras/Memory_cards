@@ -63,3 +63,10 @@ El banco JSON rechaza escritores concurrentes y no restablece un archivo ilegibl
 Ante un bloqueo dejado por un proceso que se cerró de forma abrupta, conserva una
 copia y confirma que ningún escritor sigue vivo antes de intervenir en el archivo de
 bloqueo. El runtime solo lee el banco, no lo escribe durante los turnos.
+
+Si dos fuentes aprobadas empatan, el resolver se abstiene. Si lo que encontró es un
+fragmento o resumen de una skill larga, devuelve `source_required` y remite a
+`SKILL.md`; no hace pasar un fragmento por el procedimiento aprobado completo.
+El smoke de rendimiento del código usa 2.000 tarjetas sintéticas y 30 consultas
+en caliente; verifica equivalencia de estado e IDs y no mide tokens ni tiempo de modelo.
+Compáralo con `node bench/query-cache.mjs /ruta/checkout-base/lib/store.mjs`.
