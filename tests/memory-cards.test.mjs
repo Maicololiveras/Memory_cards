@@ -479,3 +479,101 @@ test('CLI end-to-end: save-decision, bind-project, project-brief, sync-skills, r
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Multi-agent installer: gentle-ai communitytool contract (claude, antigravity, opencode, codex, cursor, gemini, kiro, pi), idempotency, and uninstall', () => {
+  const tmp = makeTmpDir('mc-install-');
+  try {
+    // 1. Version probe
+    const ver = execFileSync(process.execPath, [CLI_PATH, '--version'], { encoding: 'utf8' }).trim();
+    assert.equal(ver, '0.2.0');
+
+    // Pre-seed existing user configs to verify non-destructive preservation
+    fs.writeFileSync(
+      path.join(tmp, '.claude.json'),
+      JSON.stringify({ mcpServers: { existing: { command: 'other', args: [] } } }, null, 2),
+      'utf8'
+    );
+    fs.mkdirSync(path.join(tmp, '.codex'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, '.codex', 'config.toml'), 'model = "o3"\n', 'utf8');
+
+    // 2. First install across all 8 targets
+    const out1 = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          CLI_PATH,
+          'install',
+          '--target',
+          'claude,antigravity,opencode,codex,cursor,gemini,kiro,pi',
+          '--location',
+          'global',
+          '--yes',
+          '--home',
+          tmp
+        ],
+        { encoding: 'utf8' }
+      )
+    );
+    assert.equal(out1.version, '0.2.0');
+    assert.equal(out1.targets.length, 8);
+    assert.ok(out1.results.every((r) => r.changed === true && r.status === 'configured'));
+
+    // Verify existing Claude entry preserved + Antigravity both config paths written
+    const claudeCfg = JSON.parse(fs.readFileSync(path.join(tmp, '.claude.json'), 'utf8'));
+    assert.ok(claudeCfg.mcpServers.existing);
+    assert.deepEqual(claudeCfg.mcpServers['memory-cards'], { command: 'memory-cards', args: ['mcp'] });
+    assert.ok(fs.existsSync(path.join(tmp, '.gemini', 'config', 'mcp_config.json')));
+    assert.ok(fs.existsSync(path.join(tmp, '.gemini', 'antigravity', 'mcp_config.json')));
+
+    // Verify OpenCode local format + Pi native extension + Codex TOML preservation
+    const ocCfg = JSON.parse(fs.readFileSync(path.join(tmp, '.config', 'opencode', 'opencode.json'), 'utf8'));
+    assert.equal(ocCfg.mcp['memory-cards'].type, 'local');
+    assert.deepEqual(ocCfg.mcp['memory-cards'].command, ['memory-cards', 'mcp']);
+
+    const piCfg = JSON.parse(fs.readFileSync(path.join(tmp, '.pi', 'agent', 'settings.json'), 'utf8'));
+    assert.ok(piCfg.extensions.some((p) => p.endsWith(path.join('extensions', 'memory-cards.ts'))));
+    assert.ok(piCfg.skills.some((p) => p.endsWith(path.join('skills', 'memory-cards'))));
+
+    const codexToml = fs.readFileSync(path.join(tmp, '.codex', 'config.toml'), 'utf8');
+    assert.ok(codexToml.includes('model = "o3"'));
+    assert.ok(codexToml.includes('[mcp_servers.memory-cards]'));
+
+    // 3. Second install must be 100% idempotent
+    const out2 = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          CLI_PATH,
+          'install',
+          '--target',
+          'claude,antigravity,opencode,codex,cursor,gemini,kiro,pi',
+          '--location',
+          'global',
+          '--yes',
+          '--home',
+          tmp
+        ],
+        { encoding: 'utf8' }
+      )
+    );
+    assert.ok(out2.results.every((r) => r.changed === false && r.status === 'already_configured'));
+
+    // 4. Uninstall cleanly removes only memory-cards
+    const outUn = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [CLI_PATH, 'uninstall', '--target', 'claude,codex,pi', '--home', tmp],
+        { encoding: 'utf8' }
+      )
+    );
+    assert.ok(outUn.results.every((r) => r.changed === true && r.status === 'removed'));
+    const claudeAfter = JSON.parse(fs.readFileSync(path.join(tmp, '.claude.json'), 'utf8'));
+    assert.ok(claudeAfter.mcpServers.existing);
+    assert.equal(claudeAfter.mcpServers['memory-cards'], undefined);
+    const codexAfter = fs.readFileSync(path.join(tmp, '.codex', 'config.toml'), 'utf8');
+    assert.ok(codexAfter.includes('model = "o3"'));
+    assert.ok(!codexAfter.includes('[mcp_servers.memory-cards]'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

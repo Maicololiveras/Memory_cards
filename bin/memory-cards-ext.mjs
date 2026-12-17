@@ -19,12 +19,19 @@ import {
   mountKnowledgePack,
   validateKnowledgePack
 } from '../lib/doc-ingestor.mjs';
+import {
+  PACKAGE_VERSION,
+  SUPPORTED_TARGETS,
+  installForAgents
+} from '../lib/agent-installer.mjs';
 
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
-    if (token.startsWith('--')) {
+    if (token === '-v' || token === '--version') {
+      args.version = true;
+    } else if (token.startsWith('--')) {
       const key = token.slice(2);
       const next = argv[i + 1];
       if (!next || next.startsWith('--')) {
@@ -47,7 +54,32 @@ function splitCsv(val) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.version || args._[0] === 'version') {
+    console.log(PACKAGE_VERSION);
+    return;
+  }
+
   const cmd = args._[0] || 'help';
+
+  if (cmd === 'install' || cmd === 'uninstall') {
+    try {
+      const report = installForAgents({
+        targets: splitCsv(args.target || args.targets),
+        location: args.location || 'global',
+        homeDir: args.home || process.env.MEMORY_CARDS_AGENT_HOME,
+        command: args.command || 'memory-cards',
+        dbPath: args.db || process.env.MEMORY_CARDS_DB || '',
+        dryRun: Boolean(args['dry-run']),
+        uninstall: cmd === 'uninstall' || Boolean(args.uninstall)
+      });
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    } catch (err) {
+      console.error(err.message);
+      process.exit(1);
+    }
+  }
+
   const store = getCachedStore({
     homeDir: args.home || process.env.MEMORY_CARDS_HOME,
     dbPath: args.db || process.env.MEMORY_CARDS_DB
@@ -234,9 +266,12 @@ function main() {
 
     default: {
       console.log([
-        'memory-cards-ext v0.2.0 (zero-dependency Gentle Shell extension CLI)',
+        `memory-cards-ext v${PACKAGE_VERSION} (zero-dependency Gentle Shell & multi-agent CLI)`,
         '',
         'Commands:',
+        `  install         Idempotent multi-agent wiring (${SUPPORTED_TARGETS.join(',')}) for gentle-ai communitytool`,
+        '  uninstall       Cleanly remove memory-cards entries from target agent configs',
+        '  --version       Print CLI version',
         '  catalog         Emit compact JSON routing table (agent_skills, user_decisions, knowledge_packs)',
         '  resolve         Deterministic BM25 + DAG resolution (<= 4,000 B budget)',
         '  get             Fetch a single card by exact ID',
